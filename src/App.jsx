@@ -98,6 +98,11 @@ function App() {
   const [listenerAudio, setListenerAudio] = useState({});
   const [audioActionBusy, setAudioActionBusy] = useState('');
   const [downloadLinks, setDownloadLinks] = useState({});
+  const [adminApplications, setAdminApplications] = useState([]);
+  const [adminApplicationsLoading, setAdminApplicationsLoading] = useState(false);
+  const [adminApplicationsError, setAdminApplicationsError] = useState('');
+  const [applicationReviewBusyId, setApplicationReviewBusyId] = useState('');
+
 
   useEffect(() => {
     if (!supabase) return;
@@ -205,6 +210,49 @@ function App() {
     loadAdminTracks();
     return () => { cancelled = true; };
   }, [user, artistRole, active]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAdminApplications() {
+      if (!supabase || !user || artistRole !== 'admin' || active !== 'Admin') return;
+      setAdminApplicationsLoading(true);
+      setAdminApplicationsError('');
+      const { data, error } = await supabase
+        .from('artist_applications')
+        .select('id, user_id, stage_name, contact_email, bio, status, created_at, profiles(display_name,email)')
+        .order('created_at', { ascending: false });
+      if (!cancelled) {
+        if (error) setAdminApplicationsError(error.message);
+        else setAdminApplications(data || []);
+        setAdminApplicationsLoading(false);
+      }
+    }
+    loadAdminApplications();
+    return () => { cancelled = true; };
+  }, [user, artistRole, active]);
+
+  async function reviewArtistApplication(application, status) {
+    if (!supabase || artistRole !== 'admin') return;
+    setApplicationReviewBusyId(application.id);
+    try {
+      if (status === 'approved') {
+        const { error: profileError } = await supabase.from('profiles')
+          .update({ role: 'artist', updated_at: new Date().toISOString() })
+          .eq('id', application.user_id);
+        if (profileError) throw profileError;
+      }
+      const { error } = await supabase.from('artist_applications')
+        .update({ status })
+        .eq('id', application.id);
+      if (error) throw error;
+      setAdminApplications(items => items.map(item => item.id === application.id ? { ...item, status } : item));
+      showDemo(status === 'approved' ? 'Artist approved. Upload access has been granted.' : 'Artist application rejected.');
+    } catch (err) {
+      showDemo(err.message || 'Could not update the artist application.');
+    } finally {
+      setApplicationReviewBusyId('');
+    }
+  }
 
   async function requestListenerAudio(track, action) {
     if (!supabase) { showDemo('SONIQ is not connected. Please try again later.'); return; }
@@ -406,7 +454,24 @@ function App() {
         }}><label>Artist or stage name<input required value={artistName} onChange={e => setArtistName(e.target.value)} placeholder="Your artist name"/></label><label>Song or project title<input required value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="What are you working on?"/></label><label>Email address<input required type="email" value={artistEmail} onChange={e => setArtistEmail(e.target.value)} placeholder="you@example.com"/></label><button className="primary-button" type="submit">Continue <span>↗</span></button><small>Applications are saved securely for review. Upload access is granted only after approval.</small></form>}</section>}
       {active === 'Admin' && artistRole === 'admin' && <section className="page-section">
         <div className="eyebrow">SONIQ MANAGEMENT</div><h1 className="page-title">Song review<br/><em>dashboard.</em></h1>
-        <p className="page-intro">Review artist submissions before they become available to listeners.</p>
+        <p className="page-intro">Review artist applications and song submissions.</p>
+        <div className="artist-form" style={{marginBottom:'28px'}}>
+          <h2 className="form-heading">Artist applications</h2>
+          <p className="form-help">Approve an application to grant the artist permission to upload songs.</p>
+          {adminApplicationsLoading ? <p className="form-help">Loading artist applications…</p>
+            : adminApplicationsError ? <p role="alert" className="form-help">Could not load applications: {adminApplicationsError}</p>
+            : adminApplications.length === 0 ? <p className="form-help">No artist applications yet.</p>
+            : <div className="submission-items">{adminApplications.map(application => <article key={application.id} className="submission-item" style={{padding:'14px 0',borderBottom:'1px solid rgba(255,255,255,.08)'}}>
+                <div style={{display:'flex',justifyContent:'space-between',gap:'12px',flexWrap:'wrap',alignItems:'center'}}>
+                  <div><h3 style={{margin:'0 0 5px'}}>{application.stage_name}</h3><small>{application.contact_email} · {application.profiles?.display_name || application.profiles?.email || 'SONIQ user'}</small><small style={{display:'block',opacity:.65,marginTop:'4px'}}>Project: {application.bio || 'Not provided'} · {new Date(application.created_at).toLocaleDateString()}</small></div>
+                  <strong>{application.status === 'pending' ? 'Pending' : application.status === 'approved' ? 'Approved' : 'Rejected'}</strong>
+                </div>
+                {application.status === 'pending' && <div style={{display:'flex',gap:'10px',flexWrap:'wrap',marginTop:'12px'}}>
+                  <button type="button" className="primary-button" disabled={applicationReviewBusyId === application.id} onClick={() => reviewArtistApplication(application,'approved')}>{applicationReviewBusyId === application.id ? 'Saving…' : 'Approve artist'}</button>
+                  <button type="button" className="outline-button" disabled={applicationReviewBusyId === application.id} onClick={() => reviewArtistApplication(application,'rejected')}>Reject application</button>
+                </div>}
+              </article>)}</div>}
+        </div>
         <div className="artist-access" style={{marginBottom:'24px'}}><strong>{adminTracks.filter(t => t.status === 'pending').length}</strong><p>songs waiting for review</p></div>
         {adminTracksLoading ? <p className="page-intro">Loading submissions…</p>
           : adminTracksError ? <p role="alert" className="page-intro">Could not load submissions: {adminTracksError}</p>
