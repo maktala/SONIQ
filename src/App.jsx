@@ -75,18 +75,21 @@ function App() {
   async function submitTrack(e) {
     e.preventDefault();
     if (!supabase || !user || artistRole !== 'artist') return;
-    if (!audioFile || !coverFile) { showDemo('Choose both an audio file and cover artwork.'); return; }
+    const form = e.currentTarget;
+    const selectedAudio = form.elements.namedItem('audio')?.files?.[0] || audioFile;
+    const selectedCover = form.elements.namedItem('cover')?.files?.[0] || coverFile;
+    if (!selectedAudio || !selectedCover) { showDemo('Choose both an audio file and cover artwork.'); return; }
     if (!rightsConfirmed) { showDemo('Confirm that you own or have permission to distribute this music.'); return; }
-    if (audioFile.size > 50 * 1024 * 1024 || coverFile.size > 5 * 1024 * 1024) { showDemo('Audio must be 50 MB or less and cover artwork 5 MB or less.'); return; }
+    if (selectedAudio.size > 50 * 1024 * 1024 || selectedCover.size > 5 * 1024 * 1024) { showDemo('Audio must be 50 MB or less and cover artwork 5 MB or less.'); return; }
     setUploadBusy(true);
     try {
-      const safeAudioName = audioFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
-      const safeCoverName = coverFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+      const safeAudioName = selectedAudio.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+      const safeCoverName = selectedCover.name.replace(/[^a-zA-Z0-9._-]/g, '-');
       const audioPath = `${user.id}/${Date.now()}-${safeAudioName}`;
       const coverPath = `${user.id}/${Date.now()}-${safeCoverName}`;
-      const { error: audioError } = await supabase.storage.from('soniq-audio').upload(audioPath, audioFile, { contentType: audioFile.type || 'audio/mpeg', upsert: false });
+      const { error: audioError } = await supabase.storage.from('soniq-audio').upload(audioPath, selectedAudio, { contentType: selectedAudio.type || 'audio/mpeg', upsert: false });
       if (audioError) throw audioError;
-      const { error: coverError } = await supabase.storage.from('soniq-covers').upload(coverPath, coverFile, { contentType: coverFile.type, upsert: false });
+      const { error: coverError } = await supabase.storage.from('soniq-covers').upload(coverPath, selectedCover, { contentType: selectedCover.type, upsert: false });
       if (coverError) throw coverError;
       const { error: trackError } = await supabase.from('tracks').insert({
         artist_id: user.id, title: uploadTitle.trim(), genre: uploadGenre,
@@ -191,7 +194,7 @@ function App() {
           <label>Song description<textarea rows="3" value={uploadDescription} onChange={e => setUploadDescription(e.target.value)} placeholder="Tell listeners about this song"/></label>
           <label>Download price (UGX)<input required type="number" min="0" step="100" value={uploadPrice} onChange={e => setUploadPrice(e.target.value)}/></label>
           <label>Audio file (max 50 MB)<input required type="file" id="soniq-audio-file" name="audio" onChange={e => { const file = e.currentTarget.files?.[0] || null; setAudioFile(file); setNotice(file ? `Audio selected: ${file.name} (${file.type || "unknown type"})` : "No audio file was returned by the picker."); }}/><small aria-live="polite">{audioFile ? `Selected: ${audioFile.name}` : "Choose your MP3 audio file."}</small></label>
-          <label>Cover artwork (JPG, PNG or WebP, max 5 MB)<input required type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => setCoverFile(e.currentTarget.files?.[0] || null)}/><small aria-live="polite">{coverFile ? `Selected: ${coverFile.name}` : "Choose your cover artwork."}</small></label>
+          <label>Cover artwork (JPG, PNG or WebP, max 5 MB)<input required type="file" name="cover" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => setCoverFile(e.currentTarget.files?.[0] || null)}/><small aria-live="polite">{coverFile ? `Selected: ${coverFile.name}` : "Choose your cover artwork."}</small></label>
           <label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={e => setRightsConfirmed(e.target.checked)}/> I own this music or have permission from all relevant rights holders to distribute it on SONIQ.</label>
           <button className="primary-button" type="submit" disabled={uploadBusy}>{uploadBusy ? 'Uploading…' : 'Upload song for review'} <span>↗</span></button>
           <small>Audio is stored privately. Your song stays pending until SONIQ reviews it.</small>
