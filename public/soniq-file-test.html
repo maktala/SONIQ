@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SONIQ file picker test</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#171614;color:#f5eee5;padding:24px;max-width:620px;margin:auto}
+h1{font-size:25px}p{line-height:1.5;color:#c9c0b5}
+button,input{display:block;margin:14px 0;padding:14px;width:100%;box-sizing:border-box;border-radius:9px}
+button{background:#e98a50;color:#171614;border:0;font-weight:700}
+input{border:1px solid #76695d;background:#24221f;color:#fff}
+#result{white-space:pre-wrap;background:#24221f;padding:14px;border-radius:9px;min-height:120px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<h1>SONIQ audio picker test</h1>
+<p>This is a standalone test, separate from the artist upload form. Choose the same MP3 you have been trying to upload.</p>
+<label for="audio">Audio file</label>
+<input id="audio" type="file" accept="audio/*,.mp3">
+<button id="choose" type="button">Choose MP3</button>
+<h2>Test result</h2>
+<div id="result" role="status">Waiting for you to choose a file…</div>
+<script>
+const input = document.getElementById('audio');
+const result = document.getElementById('result');
+const log = [];
+function report(message) {
+  log.push(new Date().toLocaleTimeString() + ' — ' + message);
+  result.textContent = log.slice(-12).join('\\n');
+}
+input.addEventListener('click', () => report('Picker opened.'));
+input.addEventListener('input', () => report('INPUT event fired.'));
+input.addEventListener('change', () => {
+  const file = input.files && input.files[0];
+  report(file ? 'FILE RECEIVED: ' + file.name + '\\nType: ' + (file.type || '(blank)') + '\\nSize: ' + file.size + ' bytes' : 'CHANGE fired, but no file was returned.');
+});
+input.addEventListener('cancel', () => report('Picker cancelled.'));
+document.getElementById('choose').addEventListener('click', () => input.click());
+</script>
+</body>
+</html>
