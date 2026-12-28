@@ -32,6 +32,17 @@ function App() {
   const [artistName, setArtistName] = useState('');
   const [songTitle, setSongTitle] = useState('');
   const [artistEmail, setArtistEmail] = useState('');
+  const [artistRole, setArtistRole] = useState('listener');
+  const [applicationStatus, setApplicationStatus] = useState('');
+  const [artistStatusLoading, setArtistStatusLoading] = useState(false);
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadGenre, setUploadGenre] = useState('Afrobeats');
+  const [uploadDescription, setUploadDescription] = useState('');
+  const [uploadPrice, setUploadPrice] = useState('1000');
+  const [audioFile, setAudioFile] = useState(null);
+  const [coverFile, setCoverFile] = useState(null);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -39,6 +50,57 @@ function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadArtistAccess() {
+      if (!supabase || !user) {
+        setArtistRole('listener'); setApplicationStatus(''); setArtistStatusLoading(false); return;
+      }
+      setArtistStatusLoading(true);
+      const [{ data: profile, error: profileError }, { data: applications, error: appError }] = await Promise.all([
+        supabase.from('profiles').select('role').eq('id', user.id).maybeSingle(),
+        supabase.from('artist_applications').select('status').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1)
+      ]);
+      if (!cancelled) {
+        if (profileError) showDemo(profileError.message); else setArtistRole(profile?.role || 'listener');
+        if (appError) showDemo(appError.message); else setApplicationStatus(applications?.[0]?.status || '');
+        setArtistStatusLoading(false);
+      }
+    }
+    loadArtistAccess();
+    return () => { cancelled = true; };
+  }, [user]);
+
+  async function submitTrack(e) {
+    e.preventDefault();
+    if (!supabase || !user || artistRole !== 'artist') return;
+    if (!audioFile || !coverFile) { showDemo('Choose both an audio file and cover artwork.'); return; }
+    if (!rightsConfirmed) { showDemo('Confirm that you own or have permission to distribute this music.'); return; }
+    if (audioFile.size > 50 * 1024 * 1024 || coverFile.size > 5 * 1024 * 1024) { showDemo('Audio must be 50 MB or less and cover artwork 5 MB or less.'); return; }
+    setUploadBusy(true);
+    try {
+      const safeAudioName = audioFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+      const safeCoverName = coverFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+      const audioPath = `${user.id}/${Date.now()}-${safeAudioName}`;
+      const coverPath = `${user.id}/${Date.now()}-${safeCoverName}`;
+      const { error: audioError } = await supabase.storage.from('soniq-audio').upload(audioPath, audioFile, { contentType: audioFile.type || 'audio/mpeg', upsert: false });
+      if (audioError) throw audioError;
+      const { error: coverError } = await supabase.storage.from('soniq-covers').upload(coverPath, coverFile, { contentType: coverFile.type, upsert: false });
+      if (coverError) throw coverError;
+      const { error: trackError } = await supabase.from('tracks').insert({
+        artist_id: user.id, title: uploadTitle.trim(), genre: uploadGenre,
+        description: uploadDescription.trim(), audio_path: audioPath, cover_path: coverPath,
+        price_ugx: Math.max(0, Math.round(Number(uploadPrice) || 0)),
+        status: 'pending', rights_confirmed: true
+      });
+      if (trackError) throw trackError;
+      showDemo('Your song has been uploaded and submitted for review.');
+      setUploadTitle(''); setUploadDescription(''); setUploadPrice('1000');
+      setAudioFile(null); setCoverFile(null); setRightsConfirmed(false); e.target.reset();
+    } catch (err) { showDemo(err.message || 'Upload failed. Please try again.'); }
+    finally { setUploadBusy(false); }
+  }
 
   const filtered = useMemo(() => tracks.filter(t => {
     const matchesGenre = genre === 'All music' || t.genre === genre;
@@ -118,7 +180,25 @@ function App() {
         </section>
         <section className="artist-banner"><div><div className="eyebrow">YOUR MUSIC. YOUR MOMENT.</div><h2>Are you making<br/><em>the next big sound?</em></h2><p>Bring your music to listeners who are ready to discover you.</p><button className="primary-button" onClick={() => nav('Artists')}>Join as an artist <span>↗</span></button></div><div className="banner-stamp">MADE<br/>TO BE<br/><b>HEARD.</b></div></section>
       </> : null}
-      {active === 'Artists' && <section className="page-section"><div className="eyebrow">FOR THE CREATORS</div><h1 className="page-title">Your sound<br/><em>deserves a stage.</em></h1><p className="page-intro">SONIQ is building a home for independent Ugandan artists. Sign in or create an account to apply. Applications are reviewed before artist upload access is granted.</p><form className="artist-form" onSubmit={async e => {
+      {active === 'Artists' && <section className="page-section"><div className="eyebrow">FOR THE CREATORS</div><h1 className="page-title">Your sound<br/><em>deserves a stage.</em></h1><p className="page-intro">SONIQ is building a home for independent Ugandan artists. Applications are reviewed before artist upload access is granted.</p>
+        {!user ? <div className="artist-access"><p>Sign in or create an account to apply and manage your music.</p><button className="primary-button" onClick={() => openAuth('login')}>Sign in <span>↗</span></button></div>
+        : artistStatusLoading ? <p className="page-intro">Checking your artist application…</p>
+        : artistRole === 'artist' ? <form className="artist-form upload-form" onSubmit={submitTrack}>
+          <h2 className="form-heading">Artist upload dashboard</h2>
+          <p className="form-help">Upload music you own or are authorised to distribute. Every submission is reviewed before publication.</p>
+          <label>Song title<input required value={uploadTitle} onChange={e => setUploadTitle(e.target.value)} placeholder="Enter song title"/></label>
+          <label>Genre<select value={uploadGenre} onChange={e => setUploadGenre(e.target.value)}>{['Afrobeats','Afropop','Dancehall','R&B','Gospel','Hip-hop','Other'].map(g => <option key={g}>{g}</option>)}</select></label>
+          <label>Song description<textarea rows="3" value={uploadDescription} onChange={e => setUploadDescription(e.target.value)} placeholder="Tell listeners about this song"/></label>
+          <label>Download price (UGX)<input required type="number" min="0" step="100" value={uploadPrice} onChange={e => setUploadPrice(e.target.value)}/></label>
+          <label>Audio file (max 50 MB)<input required type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,audio/flac,.mp3,.m4a,.aac,.wav,.ogg,.flac" onChange={e => setAudioFile(e.target.files?.[0] || null)}/></label>
+          <label>Cover artwork (JPG, PNG or WebP, max 5 MB)<input required type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => setCoverFile(e.target.files?.[0] || null)}/></label>
+          <label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={e => setRightsConfirmed(e.target.checked)}/> I own this music or have permission from all relevant rights holders to distribute it on SONIQ.</label>
+          <button className="primary-button" type="submit" disabled={uploadBusy}>{uploadBusy ? 'Uploading…' : 'Upload song for review'} <span>↗</span></button>
+          <small>Audio is stored privately. Your song stays pending until SONIQ reviews it.</small>
+        </form>
+        : applicationStatus === 'pending' ? <div className="artist-access"><h2>Application under review</h2><p>Your artist application has been received. Upload access will appear here after approval.</p></div>
+        : applicationStatus === 'rejected' ? <div className="artist-access"><h2>Application not approved</h2><p>Your application was not approved. Please contact SONIQ support if you need more information.</p></div>
+        : <form className="artist-form" onSubmit={async e => {
           e.preventDefault();
           if (!user) { openAuth('login'); return; }
           if (!supabase) { showDemo('SONIQ database connection is unavailable. Please try again later.'); return; }
@@ -130,7 +210,7 @@ function App() {
           });
           if (error) showDemo(error.code === '23505' ? 'You have already submitted an artist application.' : error.message);
           else { showDemo('Your artist application has been submitted for review.'); setArtistName(''); setSongTitle(''); setArtistEmail(''); }
-        }}><label>Artist or stage name<input required value={artistName} onChange={e => setArtistName(e.target.value)} placeholder="Your artist name"/></label><label>Song or project title<input required value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="What are you working on?"/></label><label>Email address<input required type="email" value={artistEmail} onChange={e => setArtistEmail(e.target.value)} placeholder="you@example.com"/></label><button className="primary-button" type="submit">Continue <span>↗</span></button><small>Applications are saved securely for review. Upload access is granted only after approval.</small></form></section>}
+        }}><label>Artist or stage name<input required value={artistName} onChange={e => setArtistName(e.target.value)} placeholder="Your artist name"/></label><label>Song or project title<input required value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="What are you working on?"/></label><label>Email address<input required type="email" value={artistEmail} onChange={e => setArtistEmail(e.target.value)} placeholder="you@example.com"/></label><button className="primary-button" type="submit">Continue <span>↗</span></button><small>Applications are saved securely for review. Upload access is granted only after approval.</small></form>}</section>}
       {active === 'Downloads' && <section className="page-section"><div className="eyebrow">YOUR MUSIC LIBRARY</div><h1 className="page-title">Keep your<br/><em>favourites close.</em></h1><p className="page-intro">{user ? 'Your account is signed in. Purchased downloads will appear here once the secure payment and download system is connected.' : 'Sign in to access your personal library when purchases and downloads are enabled.'}</p><div className="empty-library"><span>↓</span><h3>Your library is waiting</h3><p>Discover a song and save it here.</p><button className="primary-button" onClick={() => user ? nav('Discover') : openAuth('login')}>{user ? 'Discover music' : 'Sign in'}</button></div></section>}
       {active === 'Premium' && <section className="page-section premium-page"><div className="eyebrow">MORE MUSIC. MORE YOU.</div><h1 className="page-title">Make room for<br/><em>every rhythm.</em></h1><p className="page-intro">Premium will add benefits like exclusive releases, special download bundles and an ad-light listening experience.</p><div className="price-card"><div className="eyebrow">SONIQ PREMIUM · PROPOSED</div><div className="price">UGX 3,000 <small>/ month</small></div><ul><li>Premium download access</li><li>Exclusive artist releases</li><li>Personal music library</li><li>Support independent artists</li></ul><button className="primary-button" onClick={() => showDemo('Premium payments are not enabled yet.')}>Coming soon</button><small>Proposed launch pricing; not yet for sale.</small></div></section>}
     </main>
