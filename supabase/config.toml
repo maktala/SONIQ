@@ -1,0 +1,2 @@
+[functions.soniq-audio]
+verify_jwt = false
