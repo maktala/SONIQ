@@ -61,7 +61,10 @@ function App() {
         const { data, error } = await supabase.auth.signUp({
           email: authEmail.trim(),
           password,
-          options: { data: { display_name: displayName.trim() } }
+          options: {
+            data: { display_name: displayName.trim() },
+            emailRedirectTo: `${window.location.origin}/`
+          }
         });
         if (error) throw error;
         if (data.session) {
