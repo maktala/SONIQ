@@ -12,7 +12,8 @@ const tracks = [
 const genres = ['All music', 'Afrobeats', 'Afropop', 'Dancehall', 'R&B', 'Gospel'];
 
 function Artwork({ track }) {
-  return <div className={`art art-${track.color}`} aria-label={`${track.title} cover artwork`}><span className="art-orbit" /><span className="art-mark">S</span><span className="art-caption">SONIQ SOUNDS</span></div>;
+  if (track.coverUrl) return <img src={track.coverUrl} alt={`${track.title} cover artwork`} className="art" style={{width:'100%',height:'100%',objectFit:'cover'}} />;
+  return <div className={`art art-${track.color || 'blue'}`} aria-label={`${track.title} cover artwork`}><span className="art-orbit" /><span className="art-mark">S</span><span className="art-caption">SONIQ SOUNDS</span></div>;
 }
 
 function App() {
@@ -85,6 +86,9 @@ function App() {
   const [artistTracksLoading, setArtistTracksLoading] = useState(false);
   const [artistTracksError, setArtistTracksError] = useState('');
   const [trackListVersion, setTrackListVersion] = useState(0);
+  const [publishedTracks, setPublishedTracks] = useState([]);
+  const [publishedTracksLoading, setPublishedTracksLoading] = useState(true);
+  const [publishedTracksError, setPublishedTracksError] = useState('');
   const [adminTracks, setAdminTracks] = useState([]);
   const [adminTracksLoading, setAdminTracksLoading] = useState(false);
   const [adminTracksError, setAdminTracksError] = useState('');
@@ -225,11 +229,39 @@ function App() {
     setReviewBusyId('');
   }
 
-  const filtered = useMemo(() => tracks.filter(t => {
+  useEffect(() => {
+    let cancelled = false;
+    async function loadPublishedTracks() {
+      if (!supabase) { setPublishedTracksLoading(false); setPublishedTracksError('Music catalogue is not connected.'); return; }
+      setPublishedTracksLoading(true);
+      setPublishedTracksError('');
+      const { data, error } = await supabase
+        .from('tracks')
+        .select('id, title, genre, description, price_ugx, created_at, cover_path, duration_seconds')
+        .eq('status', 'published')
+        .order('created_at', { ascending: false });
+      if (cancelled) return;
+      if (error) setPublishedTracksError(error.message);
+      else setPublishedTracks((data || []).map(track => ({
+        ...track,
+        artist: 'Independent artist',
+        color: 'blue',
+        mood: 'Published',
+        duration: track.duration_seconds ? `${Math.floor(track.duration_seconds / 60)}:${String(track.duration_seconds % 60).padStart(2, '0')}` : '',
+        coverUrl: track.cover_path ? supabase.storage.from('soniq-covers').getPublicUrl(track.cover_path).data.publicUrl : ''
+      })));
+      setPublishedTracksLoading(false);
+    }
+    loadPublishedTracks();
+    return () => { cancelled = true; };
+  }, [trackListVersion]);
+
+  const filtered = useMemo(() => publishedTracks.filter(t => {
     const matchesGenre = genre === 'All music' || t.genre === genre;
     const q = search.trim().toLowerCase();
-    return matchesGenre && (!q || `${t.title} ${t.artist} ${t.genre}`.toLowerCase().includes(q));
-  }), [genre, search]);
+    return matchesGenre && (!q || `${t.title} ${t.artist} ${t.genre || ''}`.toLowerCase().includes(q));
+  }), [publishedTracks, genre, search]);
+  const availableGenres = useMemo(() => ['All music', ...new Set(publishedTracks.map(t => t.genre).filter(Boolean))], [publishedTracks]);
 
   function showDemo(message) { setNotice(message); window.setTimeout(() => setNotice(''), 4200); }
   function nav(name) { setActive(name); setMenuOpen(false); setNotice(''); }
@@ -299,8 +331,8 @@ function App() {
       {(active === 'Home' || active === 'Discover') ? <>
         <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="pulse" /> THE SOUND OF WHAT'S NEXT</div><h1>Find your next<br/><em>favourite sound.</em></h1><p>Discover independent music, meet the artists behind it, and take the songs you love with you.</p><div className="hero-actions"><button className="primary-button" onClick={() => nav('Discover')}>Explore music <span>↗</span></button><button className="text-button" onClick={() => nav('Artists')}>I'm an artist <span>→</span></button></div><div className="hero-foot"><span>✳ Independent voices</span><span>✳ Fresh discoveries</span><span>✳ Made for Africa</span></div></div><div className="hero-art-wrap"><div className="hero-glow" /><div className="hero-record"><div className="record-center">S<span>ONIQ</span></div></div><div className="floating-card card-top"><span className="mini-dot" /> FRESH RELEASES <b>+</b></div><div className="floating-card card-bottom"><span className="equalizer">▂ ▅ ▃ ▇ ▄</span><span><b>New sounds.</b><small>Every week.</small></span></div></div></section>
         <section className="content-section" id="discover"><div className="section-heading"><div><div className="eyebrow">YOUR DAILY SOUNDTRACK</div><h2>{active === 'Discover' ? 'Explore the music' : 'Fresh on SONIQ'}</h2></div><button className="subtle-link" onClick={() => nav('Discover')}>View all <span>→</span></button></div>
-          <div className="toolbar"><div className="genre-list">{genres.map(g => <button key={g} onClick={() => setGenre(g)} className={genre === g ? 'chip selected' : 'chip'}>{g}</button>)}</div><label className="searchbox"><span>⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search songs or artists"/></label></div>
-          <div className="track-grid">{filtered.map(t => <article className="track-card" key={t.id}><div className="cover-wrap"><Artwork track={t}/><span className="track-tag">{t.mood}</span><button className="play-button" onClick={() => showDemo(`Preview for “${t.title}” will be available when authorised audio is uploaded.`)} aria-label={`Play ${t.title}`}>▶</button></div><div className="track-info"><div><h3>{t.title}</h3><p>{t.artist}</p></div><button className="more-button" onClick={() => showDemo('Track options will be available when the catalogue is connected.')}>•••</button></div><div className="track-meta"><span>{t.genre}</span><span>{t.duration}</span></div></article>)}{filtered.length === 0 && <div className="empty-state">No tracks match that search yet. Try another artist or genre.</div>}</div>
+          <div className="toolbar"><div className="genre-list">{availableGenres.map(g => <button key={g} onClick={() => setGenre(g)} className={genre === g ? 'chip selected' : 'chip'}>{g}</button>)}</div><label className="searchbox"><span>⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search songs or artists"/></label></div>
+          <div className="track-grid">{publishedTracksLoading ? <div className="empty-state">Loading published music…</div> : publishedTracksError ? <div className="empty-state">Could not load music: {publishedTracksError}</div> : filtered.map(t => <article className="track-card" key={t.id}><div className="cover-wrap"><Artwork track={t}/><span className="track-tag">{t.mood}</span><button className="play-button" onClick={() => showDemo('Audio previews and listener downloads will be enabled with the listening and payment features.')} aria-label={`Preview ${t.title}`}>▶</button></div><div className="track-info"><div><h3>{t.title}</h3><p>{t.artist}</p></div><button className="more-button" onClick={() => showDemo(`Price: UGX ${Number(t.price_ugx || 0).toLocaleString('en-UG')}`)}>•••</button></div><div className="track-meta"><span>{t.genre || 'Independent'}</span><span>{t.duration}</span></div></article>)}{!publishedTracksLoading && !publishedTracksError && filtered.length === 0 && <div className="empty-state">No published songs match that search yet. Try another artist or genre.</div>}</div>
         </section>
         <section className="artist-banner"><div><div className="eyebrow">YOUR MUSIC. YOUR MOMENT.</div><h2>Are you making<br/><em>the next big sound?</em></h2><p>Bring your music to listeners who are ready to discover you.</p><button className="primary-button" onClick={() => nav('Artists')}>Join as an artist <span>↗</span></button></div><div className="banner-stamp">MADE<br/>TO BE<br/><b>HEARD.</b></div></section>
       </> : null}
