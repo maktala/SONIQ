@@ -41,6 +41,7 @@ function App() {
   const [uploadPrice, setUploadPrice] = useState('1000');
   const audioInputRef = useRef(null);
   const [audioFile, setAudioFile] = useState(null);
+  const [audioDebug, setAudioDebug] = useState('Waiting for MP3 selection.');
 
   useEffect(() => {
     function handleAudioPickerEvent(event) {
@@ -48,6 +49,7 @@ function App() {
       if (!input || input.id !== 'soniq-audio-file') return;
       const file = input.files && input.files.length ? input.files[0] : null;
       setAudioFile(file);
+      setAudioDebug(file ? `EVENT ${event.type}: ${file.name} (${file.size} bytes)` : `EVENT ${event.type}: input has no file`);
       setNotice(file ? `Audio selected: ${file.name}` : 'The picker returned without an MP3 file.');
     }
     document.addEventListener('change', handleAudioPickerEvent, true);
@@ -57,6 +59,25 @@ function App() {
       document.removeEventListener('input', handleAudioPickerEvent, true);
     };
   }, []);
+
+  useEffect(() => {
+    function checkAfterReturn() {
+      const input = document.getElementById('soniq-audio-file');
+      if (!input) {
+        setAudioDebug('RETURNED TO PAGE: upload input is not currently mounted.');
+        return;
+      }
+      const file = input.files && input.files.length ? input.files[0] : null;
+      setAudioFile(file);
+      setAudioDebug(file ? `PAGE RETURN: ${file.name} (${file.size} bytes)` : 'PAGE RETURN: browser input contains no file.');
+    }
+    window.addEventListener('focus', checkAfterReturn);
+    document.addEventListener('visibilitychange', checkAfterReturn);
+    return () => {
+      window.removeEventListener('focus', checkAfterReturn);
+      document.removeEventListener('visibilitychange', checkAfterReturn);
+    };
+  }, [active, artistRole, artistStatusLoading]);
   const [coverFile, setCoverFile] = useState(null);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
@@ -210,7 +231,7 @@ function App() {
           <label>Genre<select value={uploadGenre} onChange={e => setUploadGenre(e.target.value)}>{['Afrobeats','Afropop','Dancehall','R&B','Gospel','Hip-hop','Other'].map(g => <option key={g}>{g}</option>)}</select></label>
           <label>Song description<textarea rows="3" value={uploadDescription} onChange={e => setUploadDescription(e.target.value)} placeholder="Tell listeners about this song"/></label>
           <label>Download price (UGX)<input required type="number" min="0" step="100" value={uploadPrice} onChange={e => setUploadPrice(e.target.value)}/></label>
-          <div className="audio-picker-field"><label htmlFor="soniq-audio-file">Audio file (max 50 MB)</label><input ref={audioInputRef} required type="file" id="soniq-audio-file" name="audio" accept=".mp3,audio/mpeg" /><button className="outline-button" type="button" onClick={() => audioInputRef.current?.click()}>Choose MP3 file</button><small aria-live="polite">{audioFile ? `Selected: ${audioFile.name}` : "Choose your MP3 audio file."}</small></div>
+          <div className="audio-picker-field"><label htmlFor="soniq-audio-file">Audio file (max 50 MB)</label><input ref={audioInputRef} required type="file" id="soniq-audio-file" name="audio" accept=".mp3,audio/mpeg" /><button className="outline-button" type="button" onClick={() => audioInputRef.current?.click()}>Choose MP3 file</button><small aria-live="polite">{audioFile ? `Selected: ${audioFile.name}` : "Choose your MP3 audio file."}</small><small style={{display:'block',marginTop:'8px',color:'#d99b72'}}>Diagnostic: {audioDebug}</small></div>
           <label>Cover artwork (JPG, PNG or WebP, max 5 MB)<input required type="file" name="cover" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={e => setCoverFile(e.currentTarget.files?.[0] || null)}/><small aria-live="polite">{coverFile ? `Selected: ${coverFile.name}` : "Choose your cover artwork."}</small></label>
           <label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={e => setRightsConfirmed(e.target.checked)}/> I own this music or have permission from all relevant rights holders to distribute it on SONIQ.</label>
           <button className="primary-button" type="submit" disabled={uploadBusy}>{uploadBusy ? 'Uploading…' : 'Upload song for review'} <span>↗</span></button>
