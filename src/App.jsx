@@ -81,6 +81,10 @@ function App() {
   const [coverFile, setCoverFile] = useState(null);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [artistTracks, setArtistTracks] = useState([]);
+  const [artistTracksLoading, setArtistTracksLoading] = useState(false);
+  const [artistTracksError, setArtistTracksError] = useState('');
+  const [trackListVersion, setTrackListVersion] = useState(0);
 
   useEffect(() => {
     if (!supabase) return;
@@ -110,6 +114,31 @@ function App() {
     return () => { cancelled = true; };
   }, [user]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function loadArtistTracks() {
+      if (!supabase || !user || artistRole !== 'artist') {
+        setArtistTracks([]);
+        setArtistTracksLoading(false);
+        return;
+      }
+      setArtistTracksLoading(true);
+      setArtistTracksError('');
+      const { data, error } = await supabase
+        .from('tracks')
+        .select('id, title, genre, price_ugx, status, created_at')
+        .eq('artist_id', user.id)
+        .order('created_at', { ascending: false });
+      if (!cancelled) {
+        if (error) setArtistTracksError(error.message);
+        else setArtistTracks(data || []);
+        setArtistTracksLoading(false);
+      }
+    }
+    loadArtistTracks();
+    return () => { cancelled = true; };
+  }, [user, artistRole, trackListVersion]);
+
   async function submitTrack(e) {
     e.preventDefault();
     if (!supabase || !user || artistRole !== 'artist') return;
@@ -137,6 +166,7 @@ function App() {
       });
       if (trackError) throw trackError;
       showDemo('Your song has been uploaded and submitted for review.');
+      setTrackListVersion(version => version + 1);
       setUploadTitle(''); setUploadDescription(''); setUploadPrice('1000');
       setAudioFile(null); setCoverFile(null); setRightsConfirmed(false); e.target.reset();
     } catch (err) { showDemo(err.message || 'Upload failed. Please try again.'); }
@@ -237,6 +267,17 @@ function App() {
           <label className="rights-check"><input type="checkbox" checked={rightsConfirmed} onChange={e => setRightsConfirmed(e.target.checked)}/> I own this music or have permission from all relevant rights holders to distribute it on SONIQ.</label>
           <button className="primary-button" type="submit" disabled={uploadBusy}>{uploadBusy ? 'Uploading…' : 'Upload song for review'} <span>↗</span></button>
           <small>Audio is stored privately. Your song stays pending until SONIQ reviews it.</small>
+          <section className="submission-list" aria-labelledby="my-submissions-heading" style={{marginTop:'32px',paddingTop:'24px',borderTop:'1px solid rgba(255,255,255,.12)'}}>
+            <h2 id="my-submissions-heading" className="form-heading">My song submissions</h2>
+            <p className="form-help">Check the review status of the music you have uploaded.</p>
+            {artistTracksLoading ? <p className="form-help">Loading your submissions…</p>
+              : artistTracksError ? <p role="alert" className="form-help">Could not load submissions: {artistTracksError}</p>
+              : artistTracks.length === 0 ? <p className="form-help">You have not submitted any songs yet.</p>
+              : <div className="submission-items">{artistTracks.map(track => <article key={track.id} className="submission-item" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'16px',padding:'14px 0',borderBottom:'1px solid rgba(255,255,255,.08)'}}>
+                  <div><h3 style={{margin:'0 0 5px'}}>{track.title}</h3><small>{track.genre || 'Genre not specified'} · UGX {Number(track.price_ugx || 0).toLocaleString('en-UG')}</small><small style={{display:'block',opacity:.65,marginTop:'4px'}}>Submitted {new Date(track.created_at).toLocaleDateString()}</small></div>
+                  <span className={`submission-status status-${track.status}`} style={{whiteSpace:'nowrap',fontSize:'12px',fontWeight:700,padding:'6px 10px',borderRadius:'20px',background:track.status === 'pending' ? 'rgba(234,179,8,.14)' : track.status === 'published' ? 'rgba(34,197,94,.14)' : 'rgba(239,68,68,.14)',color:track.status === 'pending' ? '#eab308' : track.status === 'published' ? '#4ade80' : '#f87171'}}>{track.status === 'pending' ? 'Pending review' : track.status === 'published' ? 'Approved' : 'Rejected'}</span>
+                </article>)}</div>}
+          </section>
         </form>
         : applicationStatus === 'pending' ? <div className="artist-access"><h2>Application under review</h2><p>Your artist application has been received. Upload access will appear here after approval.</p></div>
         : applicationStatus === 'rejected' ? <div className="artist-access"><h2>Application not approved</h2><p>Your application was not approved. Please contact SONIQ support if you need more information.</p></div>
