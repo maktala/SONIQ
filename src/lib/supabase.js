@@ -8,5 +8,7 @@ if (!supabaseUrl || !supabasePublishableKey) {
 }
 
 export const supabase = supabaseUrl && supabasePublishableKey
-  ? createClient(supabaseUrl, supabasePublishableKey)
+  ? createClient(supabaseUrl, supabasePublishableKey, {
+      auth: { detectSessionInUrl: false }
+    })
   : null;
