@@ -56,7 +56,7 @@ function App() {
       input.removeEventListener('change', handleFile);
       input.removeEventListener('input', handleFile);
     };
-  }, []);
+  }, [active, artistRole, artistStatusLoading]);
   const [coverFile, setCoverFile] = useState(null);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
