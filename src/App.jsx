@@ -43,20 +43,20 @@ function App() {
   const [audioFile, setAudioFile] = useState(null);
 
   useEffect(() => {
-    const input = audioInputRef.current;
-    if (!input) return;
-    const handleFile = () => {
+    function handleAudioPickerEvent(event) {
+      const input = event.target;
+      if (!input || input.id !== 'soniq-audio-file') return;
       const file = input.files && input.files.length ? input.files[0] : null;
       setAudioFile(file);
-      setNotice(file ? `Audio selected: ${file.name}` : 'No audio file was returned by the picker.');
-    };
-    input.addEventListener('change', handleFile);
-    input.addEventListener('input', handleFile);
+      setNotice(file ? `Audio selected: ${file.name}` : 'The picker returned without an MP3 file.');
+    }
+    document.addEventListener('change', handleAudioPickerEvent, true);
+    document.addEventListener('input', handleAudioPickerEvent, true);
     return () => {
-      input.removeEventListener('change', handleFile);
-      input.removeEventListener('input', handleFile);
+      document.removeEventListener('change', handleAudioPickerEvent, true);
+      document.removeEventListener('input', handleAudioPickerEvent, true);
     };
-  }, [active, artistRole, artistStatusLoading]);
+  }, []);
   const [coverFile, setCoverFile] = useState(null);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
