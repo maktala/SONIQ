@@ -25,6 +25,7 @@ function App() {
   const [user, setUser] = useState(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState('signup');
+  const [accountType, setAccountType] = useState('listener');
   const [authEmail, setAuthEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -339,8 +340,8 @@ function App() {
 
   function showDemo(message) { setNotice(message); window.setTimeout(() => setNotice(''), 4200); }
   function nav(name) { setActive(name); setMenuOpen(false); setNotice(''); }
-  function openAuth(mode = 'signup') {
-    setAuthMode(mode); setAuthError(''); setPassword(''); setAuthOpen(true);
+  function openAuth(mode = 'signup', type = 'listener') {
+    setAuthMode(mode); setAccountType(type); setAuthError(''); setPassword(''); setAuthOpen(true);
   }
 
   async function submitAuth(e) {
@@ -353,7 +354,7 @@ function App() {
           email: authEmail.trim(),
           password,
           options: {
-            data: { display_name: displayName.trim() },
+            data: { display_name: displayName.trim(), signup_type: accountType },
             emailRedirectTo: `${window.location.origin}/`
           }
         });
@@ -361,9 +362,11 @@ function App() {
         if (data.session) {
           setUser(data.user);
           setAuthOpen(false);
-          showDemo('Your SONIQ account has been created. Welcome!');
+          setActive(accountType === 'artist' ? 'Artists' : 'Home');
+          showDemo(accountType === 'artist' ? 'Your account is ready. Complete your artist application for review.' : 'Your SONIQ listener account has been created. Welcome!');
         } else {
           setAuthOpen(false);
+          if (accountType === 'artist') setActive('Artists');
           showDemo('Check your email and tap the confirmation link to activate your SONIQ account.');
         }
       } else if (authMode === 'login') {
@@ -396,7 +399,7 @@ function App() {
         {['Home', 'Discover', 'Artists', 'Downloads', 'Premium', ...(user && artistRole === 'admin' ? ['Admin'] : [])].map(n => <button key={n} className={active === n ? 'nav-link active' : 'nav-link'} onClick={() => nav(n)}>{n}</button>)}
       </nav>
       <div className="top-actions">
-        {user ? <><span className="user-label">{user.email}</span><button className="outline-button signin" onClick={signOut}>Sign out</button></> : <button className="outline-button signin" onClick={() => openAuth('login')}>Sign in</button>}
+        {user ? <><span className="user-label">{user.email}</span><button className="outline-button signin" onClick={signOut}>Sign out</button></> : <><button className="outline-button signin" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup')}>Sign up</button></>}
         <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">☰</button>
       </div>
     </header>
@@ -411,7 +414,7 @@ function App() {
         <section className="artist-banner"><div><div className="eyebrow">YOUR MUSIC. YOUR MOMENT.</div><h2>Are you making<br/><em>the next big sound?</em></h2><p>Bring your music to listeners who are ready to discover you.</p><button className="primary-button" onClick={() => nav('Artists')}>Join as an artist <span>↗</span></button></div><div className="banner-stamp">MADE<br/>TO BE<br/><b>HEARD.</b></div></section>
       </> : null}
       {active === 'Artists' && <section className="page-section"><div className="eyebrow">FOR THE CREATORS</div><h1 className="page-title">Your sound<br/><em>deserves a stage.</em></h1><p className="page-intro">SONIQ is building a home for independent Ugandan artists. Applications are reviewed before artist upload access is granted.</p>
-        {!user ? <div className="artist-access"><p>Sign in or create an account to apply and manage your music.</p><button className="primary-button" onClick={() => openAuth('login')}>Sign in <span>↗</span></button></div>
+        {!user ? <div className="artist-access"><p>Sign in or create an account to apply and manage your music.</p><div style={{display:'flex',gap:'10px',flexWrap:'wrap'}}><button className="outline-button" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup','artist')}>Sign up as an artist <span>↗</span></button></div></div>
         : artistStatusLoading ? <p className="page-intro">Checking your artist application…</p>
         : artistRole === 'artist' ? <form id="soniq-upload-form" className="artist-form upload-form" onSubmit={submitTrack}>
           <h2 className="form-heading">Artist upload dashboard</h2>
@@ -497,7 +500,7 @@ function App() {
     </main>
     <footer className="footer"><div className="footer-brand"><span className="brand-symbol">S</span><span>SONIQ<span className="brand-dot">.</span></span></div><p>Music without limits.</p><div className="footer-bottom"><span>© 2026 SONIQ · Early access</span><span>Independent music. New discoveries.</span></div></footer>
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')}>×</button></div>}
-    {authOpen && <div className="auth-backdrop" role="presentation" onMouseDown={e => {if (e.target === e.currentTarget) setAuthOpen(false);}}><section className="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="auth-close" onClick={() => setAuthOpen(false)} aria-label="Close">×</button><div className="eyebrow">WELCOME TO SONIQ</div><h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : authMode === 'login' ? 'Welcome back' : 'Reset your password'}</h2><p>{authMode === 'signup' ? 'Join SONIQ and keep your music in one place.' : authMode === 'login' ? 'Sign in to continue to your music.' : 'We will email you a secure password reset link.'}</p><form onSubmit={submitAuth}>{authMode === 'signup' && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your name" autoComplete="name"/></label>}<label>Email address<input required type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" autoComplete="email"/></label>{authMode !== 'reset' && <label>Password<input required type="password" minLength="8" value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}/></label>}{authError && <div className="auth-error" role="alert">{authError}</div>}<button className="primary-button auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'login' ? 'Sign in' : 'Send reset link'}</button></form><div className="auth-switch">{authMode === 'signup' ? <>Already have an account? <button onClick={() => openAuth('login')}>Sign in</button></> : authMode === 'login' ? <>New to SONIQ? <button onClick={() => openAuth('signup')}>Create account</button><button className="forgot-link" onClick={() => openAuth('reset')}>Forgot password?</button></> : <>Remembered it? <button onClick={() => openAuth('login')}>Back to sign in</button></>}</div><small className="auth-footnote">By continuing, you agree to use SONIQ responsibly. Email confirmation may be required.</small></section></div>}
+    {authOpen && <div className="auth-backdrop" role="presentation" onMouseDown={e => {if (e.target === e.currentTarget) setAuthOpen(false);}}><section className="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="auth-close" onClick={() => setAuthOpen(false)} aria-label="Close">×</button><div className="eyebrow">WELCOME TO SONIQ</div><h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : authMode === 'login' ? 'Welcome back' : 'Reset your password'}</h2><p>{authMode === 'signup' ? 'Choose how you want to use SONIQ.' : authMode === 'login' ? 'Sign in to continue to your music.' : 'We will email you a secure password reset link.'}</p>{authMode === 'signup' && <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',margin:'18px 0'}}><button type="button" className={accountType === 'listener' ? 'primary-button' : 'outline-button'} onClick={() => setAccountType('listener')} aria-pressed={accountType === 'listener'}><strong>Listener</strong><small style={{display:'block',marginTop:'5px'}}>Discover, play and download music</small></button><button type="button" className={accountType === 'artist' ? 'primary-button' : 'outline-button'} onClick={() => setAccountType('artist')} aria-pressed={accountType === 'artist'}><strong>Artist</strong><small style={{display:'block',marginTop:'5px'}}>Apply to share your music</small></button></div>}<form onSubmit={submitAuth}>{authMode === 'signup' && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your name" autoComplete="name"/></label>}<label>Email address<input required type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" autoComplete="email"/></label>{authMode !== 'reset' && <label>Password<input required type="password" minLength="8" value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}/></label>}{authError && <div className="auth-error" role="alert">{authError}</div>}<button className="primary-button auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'login' ? 'Sign in' : 'Send reset link'}</button></form><div className="auth-switch">{authMode === 'signup' ? <>Already have an account? <button onClick={() => openAuth('login')}>Sign in</button></> : authMode === 'login' ? <>New to SONIQ? <button onClick={() => openAuth('signup')}>Create account</button><button className="forgot-link" onClick={() => openAuth('reset')}>Forgot password?</button></> : <>Remembered it? <button onClick={() => openAuth('login')}>Back to sign in</button></>}</div><small className="auth-footnote">By continuing, you agree to use SONIQ responsibly. Email confirmation may be required.</small></section></div>}
   </div>;
 }
 export default App;
