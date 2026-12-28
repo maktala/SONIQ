@@ -115,6 +115,11 @@ function App() {
 
   useEffect(() => {
     if (!supabase) return;
+    const confirmationHash = window.location.hash;
+    if (confirmationHash.includes('type=signup') && confirmationHash.includes('access_token=')) {
+      window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
+      setNotice('Email confirmed. Your account is ready. Sign in when you want to use it.');
+    }
     supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
     return () => listener.subscription.unsubscribe();
