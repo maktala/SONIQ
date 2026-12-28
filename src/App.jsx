@@ -85,6 +85,12 @@ function App() {
   const [artistTracksLoading, setArtistTracksLoading] = useState(false);
   const [artistTracksError, setArtistTracksError] = useState('');
   const [trackListVersion, setTrackListVersion] = useState(0);
+  const [adminTracks, setAdminTracks] = useState([]);
+  const [adminTracksLoading, setAdminTracksLoading] = useState(false);
+  const [adminTracksError, setAdminTracksError] = useState('');
+  const [adminAudioUrls, setAdminAudioUrls] = useState({});
+  const [reviewBusyId, setReviewBusyId] = useState('');
+  const [reviewNotes, setReviewNotes] = useState({});
 
   useEffect(() => {
     if (!supabase) return;
@@ -173,6 +179,52 @@ function App() {
     finally { setUploadBusy(false); }
   }
 
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAdminTracks() {
+      if (!supabase || !user || artistRole !== 'admin' || active !== 'Admin') return;
+      setAdminTracksLoading(true);
+      setAdminTracksError('');
+      const { data, error } = await supabase
+        .from('tracks')
+        .select('id, title, genre, description, price_ugx, status, created_at, review_note, artist_id, audio_path, profiles(display_name,email)')
+        .order('created_at', { ascending: false });
+      if (!cancelled) {
+        if (error) setAdminTracksError(error.message);
+        else setAdminTracks(data || []);
+        setAdminTracksLoading(false);
+      }
+    }
+    loadAdminTracks();
+    return () => { cancelled = true; };
+  }, [user, artistRole, active]);
+
+  async function playAdminTrack(track) {
+    if (!supabase || !track.audio_path) return;
+    const { data, error } = await supabase.storage.from('soniq-audio').createSignedUrl(track.audio_path, 60 * 10);
+    if (error) { showDemo(error.message); return; }
+    setAdminAudioUrls(current => ({ ...current, [track.id]: data.signedUrl }));
+  }
+
+  async function reviewTrack(track, status) {
+    if (!supabase || artistRole !== 'admin') return;
+    const note = (reviewNotes[track.id] || '').trim();
+    if (status === 'rejected' && !note) {
+      showDemo('Add a short reason before rejecting this song.');
+      return;
+    }
+    setReviewBusyId(track.id);
+    const { error } = await supabase.from('tracks')
+      .update({ status, review_note: note || null, updated_at: new Date().toISOString() })
+      .eq('id', track.id);
+    if (error) showDemo(error.message);
+    else {
+      setAdminTracks(items => items.map(item => item.id === track.id ? { ...item, status, review_note: note || null } : item));
+      showDemo(status === 'published' ? 'Song approved and published.' : 'Song rejected and the reason saved.');
+    }
+    setReviewBusyId('');
+  }
+
   const filtered = useMemo(() => tracks.filter(t => {
     const matchesGenre = genre === 'All music' || t.genre === genre;
     const q = search.trim().toLowerCase();
@@ -235,7 +287,7 @@ function App() {
     <header className="topbar">
       <button className="brand" onClick={() => nav('Home')} aria-label="SONIQ home"><span className="brand-symbol">S</span><span>SONIQ<span className="brand-dot">.</span></span></button>
       <nav className={`nav-links ${menuOpen ? 'nav-open' : ''}`}>
-        {['Home', 'Discover', 'Artists', 'Downloads', 'Premium'].map(n => <button key={n} className={active === n ? 'nav-link active' : 'nav-link'} onClick={() => nav(n)}>{n}</button>)}
+        {['Home', 'Discover', 'Artists', 'Downloads', 'Premium', ...(user && artistRole === 'admin' ? ['Admin'] : [])].map(n => <button key={n} className={active === n ? 'nav-link active' : 'nav-link'} onClick={() => nav(n)}>{n}</button>)}
       </nav>
       <div className="top-actions">
         {user ? <><span className="user-label">{user.email}</span><button className="outline-button signin" onClick={signOut}>Sign out</button></> : <button className="outline-button signin" onClick={() => openAuth('login')}>Sign in</button>}
@@ -294,6 +346,29 @@ function App() {
           if (error) showDemo(error.code === '23505' ? 'You have already submitted an artist application.' : error.message);
           else { showDemo('Your artist application has been submitted for review.'); setArtistName(''); setSongTitle(''); setArtistEmail(''); }
         }}><label>Artist or stage name<input required value={artistName} onChange={e => setArtistName(e.target.value)} placeholder="Your artist name"/></label><label>Song or project title<input required value={songTitle} onChange={e => setSongTitle(e.target.value)} placeholder="What are you working on?"/></label><label>Email address<input required type="email" value={artistEmail} onChange={e => setArtistEmail(e.target.value)} placeholder="you@example.com"/></label><button className="primary-button" type="submit">Continue <span>↗</span></button><small>Applications are saved securely for review. Upload access is granted only after approval.</small></form>}</section>}
+      {active === 'Admin' && artistRole === 'admin' && <section className="page-section">
+        <div className="eyebrow">SONIQ MANAGEMENT</div><h1 className="page-title">Song review<br/><em>dashboard.</em></h1>
+        <p className="page-intro">Review artist submissions before they become available to listeners.</p>
+        <div className="artist-access" style={{marginBottom:'24px'}}><strong>{adminTracks.filter(t => t.status === 'pending').length}</strong><p>songs waiting for review</p></div>
+        {adminTracksLoading ? <p className="page-intro">Loading submissions…</p>
+          : adminTracksError ? <p role="alert" className="page-intro">Could not load submissions: {adminTracksError}</p>
+          : adminTracks.length === 0 ? <div className="empty-library"><h3>No submissions yet</h3><p>New artist uploads will appear here.</p></div>
+          : <div className="submission-items">{adminTracks.map(track => <article key={track.id} className="artist-form" style={{marginBottom:'18px'}}>
+              <div style={{display:'flex',justifyContent:'space-between',gap:'12px',flexWrap:'wrap',alignItems:'center'}}>
+                <div><h2 style={{margin:'0 0 6px'}}>{track.title}</h2><p style={{margin:'0 0 6px'}}>{track.profiles?.display_name || track.profiles?.email || 'Artist'} · {track.genre || 'Genre not specified'}</p><small>UGX {Number(track.price_ugx || 0).toLocaleString('en-UG')} · {new Date(track.created_at).toLocaleString()}</small></div>
+                <strong>{track.status === 'pending' ? 'Pending review' : track.status === 'published' ? 'Approved' : 'Rejected'}</strong>
+              </div>
+              {track.description && <p>{track.description}</p>}
+              {track.audio_path && (adminAudioUrls[track.id] ? <audio controls preload="none" src={adminAudioUrls[track.id]} style={{width:'100%',marginTop:'14px'}}/> : <button type="button" className="outline-button" style={{marginTop:'14px'}} onClick={() => playAdminTrack(track)}>Load audio preview</button>)}
+              {track.status === 'pending' ? <div style={{marginTop:'16px'}}>
+                <label>Review note (required when rejecting)<textarea rows="2" value={reviewNotes[track.id] || ''} onChange={e => setReviewNotes(items => ({...items,[track.id]:e.target.value}))} placeholder="Reason for rejection or notes for the artist"/></label>
+                <div style={{display:'flex',gap:'10px',flexWrap:'wrap',marginTop:'12px'}}>
+                  <button type="button" className="primary-button" disabled={reviewBusyId === track.id} onClick={() => reviewTrack(track,'published')}>{reviewBusyId === track.id ? 'Saving…' : 'Approve song'}</button>
+                  <button type="button" className="outline-button" disabled={reviewBusyId === track.id} onClick={() => reviewTrack(track,'rejected')}>Reject song</button>
+                </div>
+              </div> : track.review_note && <p style={{marginTop:'12px'}}><strong>Review note:</strong> {track.review_note}</p>}
+            </article>)}</div>}
+      </section>}
       {active === 'Downloads' && <section className="page-section"><div className="eyebrow">YOUR MUSIC LIBRARY</div><h1 className="page-title">Keep your<br/><em>favourites close.</em></h1><p className="page-intro">{user ? 'Your account is signed in. Purchased downloads will appear here once the secure payment and download system is connected.' : 'Sign in to access your personal library when purchases and downloads are enabled.'}</p><div className="empty-library"><span>↓</span><h3>Your library is waiting</h3><p>Discover a song and save it here.</p><button className="primary-button" onClick={() => user ? nav('Discover') : openAuth('login')}>{user ? 'Discover music' : 'Sign in'}</button></div></section>}
       {active === 'Premium' && <section className="page-section premium-page"><div className="eyebrow">MORE MUSIC. MORE YOU.</div><h1 className="page-title">Make room for<br/><em>every rhythm.</em></h1><p className="page-intro">Premium will add benefits like exclusive releases, special download bundles and an ad-light listening experience.</p><div className="price-card"><div className="eyebrow">SONIQ PREMIUM · PROPOSED</div><div className="price">UGX 3,000 <small>/ month</small></div><ul><li>Premium download access</li><li>Exclusive artist releases</li><li>Personal music library</li><li>Support independent artists</li></ul><button className="primary-button" onClick={() => showDemo('Premium payments are not enabled yet.')}>Coming soon</button><small>Proposed launch pricing; not yet for sale.</small></div></section>}
     </main>
