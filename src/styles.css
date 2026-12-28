@@ -22,7 +22,7 @@
 .auth-switch button{border:0;background:none;color:var(--orange);font-weight:700;padding:2px}
 .auth-switch .forgot-link{width:100%;text-align:left;margin-top:9px}
 .auth-footnote{display:block;margin-top:18px;color:#807970;font-size:9px;line-height:1.5}
-@media(max-width:560px){.auth-panel{padding:29px 22px}.user-label{display:none}}
+@media(max-width:560px){.auth-panel{padding:29px 22px}.user-label{display:none}.signout{display:inline-flex;align-items:center;padding:8px 12px;font-size:11px;white-space:nowrap}}
 
 /* Artist application and upload dashboard */
 .artist-access{margin-top:30px;max-width:510px;padding:24px;border:1px solid #514337;background:#211f1c;border-radius:14px;color:#bdb4a9;font-size:13px;line-height:1.7}
