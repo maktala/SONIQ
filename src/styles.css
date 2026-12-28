@@ -15,6 +15,7 @@
 .auth-panel label{display:grid;gap:7px;color:#c9c0b5;font-size:11px}
 .auth-panel input{width:100%;background:#171615;border:1px solid #494139;border-radius:9px;padding:13px;color:var(--cream);outline:0}
 .auth-panel input:focus{border-color:var(--orange)}
+.auth-show-password{justify-self:start;border:0;background:none;color:var(--orange);font-size:11px;font-weight:700;padding:2px 0;cursor:pointer}
 .auth-submit{width:100%;margin-top:3px}
 .auth-submit:disabled{opacity:.65;cursor:wait}
 .auth-error{padding:11px 12px;border:1px solid #a84c40;background:#5b211d55;color:#ffc1b8;border-radius:8px;font-size:11px;line-height:1.5}
