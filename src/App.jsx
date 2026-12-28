@@ -418,7 +418,7 @@ function App() {
         {['Home', 'Discover', 'Artists', 'Downloads', 'Premium', ...(user && artistRole === 'admin' ? ['Admin'] : [])].map(n => <button key={n} className={active === n ? 'nav-link active' : 'nav-link'} onClick={() => nav(n)}>{n}</button>)}
       </nav>
       <div className="top-actions">
-        {user ? <><span className="user-label">{user.email}</span><button className="outline-button signin" onClick={signOut}>Sign out</button></> : <><button className="outline-button signin" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup')}>Sign up</button></>}
+        {user ? <><span className="user-label">{user.email}</span><button className="outline-button signout" onClick={signOut}>Sign out</button></> : <><button className="outline-button signin" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup')}>Sign up</button></>}
         <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">☰</button>
       </div>
     </header>
