@@ -38,3 +38,16 @@
 .artist-form .rights-check{display:flex;grid-template-columns:auto 1fr;align-items:flex-start;gap:10px;line-height:1.6}
 .artist-form .rights-check input{width:17px;height:17px;accent-color:var(--orange);margin-top:2px;flex:0 0 auto}
 .upload-form .primary-button:disabled{opacity:.6;cursor:wait}
+
+
+/* Android app install prompt */
+.install-backdrop{position:fixed;inset:0;z-index:25;background:#000b;display:grid;place-items:center;padding:18px}
+.install-panel{position:relative;width:min(100%,430px);padding:34px 30px 27px;text-align:center;background:#211f1c;border:1px solid #59402f;border-radius:20px;box-shadow:0 25px 90px #000b}
+.install-close{position:absolute;right:17px;top:11px;border:0;background:none;color:#c9c0b5;font-size:27px;cursor:pointer}
+.install-icon{width:54px;height:54px;margin:0 auto 19px;display:grid;place-items:center;border-radius:16px;background:var(--orange);color:#211a14;font:800 30px Manrope}
+.install-panel h2{font:800 29px/1.15 Manrope;color:var(--cream);margin:12px 0}
+.install-panel p{font-size:12px;line-height:1.7;color:#b9b0a5;margin:0 0 22px}
+.install-download{display:flex;justify-content:center;align-items:center;gap:10px;text-decoration:none;margin:0 0 15px}
+.install-panel>small{display:block;color:#8e877f;font-size:9px;line-height:1.6}
+.install-later{margin-top:18px;border:0;background:none;color:#d8c9b9;font-size:11px;cursor:pointer}
+@media(max-width:560px){.install-panel{padding:30px 22px 24px}}
