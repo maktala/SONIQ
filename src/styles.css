@@ -58,3 +58,25 @@
 .cover-audio-player{position:absolute;z-index:3;left:4%;right:4%;bottom:10px;width:92%;height:42px;border-radius:24px;background:rgba(20,18,16,.88);box-shadow:0 5px 18px #0008}
 .cover-audio-player::-webkit-media-controls-panel{background:rgba(24,22,20,.92)}
 .cover-audio-player::-webkit-media-controls-current-time-display,.cover-audio-player::-webkit-media-controls-time-remaining-display{color:#fff}
+
+
+/* SONIQ visual polish: richer cards, artwork depth and responsive motion */
+.track-card{padding:10px 10px 14px;border:1px solid rgba(255,255,255,.07);border-radius:17px;background:linear-gradient(155deg,rgba(54,45,38,.72),rgba(28,27,26,.96));box-shadow:0 12px 28px rgba(0,0,0,.16);transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease}
+.track-card:hover{transform:translateY(-5px);border-color:rgba(233,130,59,.48);box-shadow:0 18px 38px rgba(0,0,0,.32),0 0 24px rgba(233,130,59,.08)}
+.cover-wrap{border-radius:12px;box-shadow:0 8px 22px rgba(0,0,0,.24)}
+.cover-wrap:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.12),transparent 42%,rgba(0,0,0,.22));z-index:1}
+.cover-wrap .track-tag{z-index:2;backdrop-filter:blur(9px);background:rgba(17,16,15,.72);border-color:rgba(255,255,255,.18)}
+.cover-wrap .play-button{z-index:2;opacity:1;transform:none;box-shadow:0 5px 18px rgba(0,0,0,.35);transition:transform .2s ease,box-shadow .2s ease}
+.cover-wrap .play-button:hover{transform:scale(1.1);box-shadow:0 7px 24px rgba(233,130,59,.42)}
+.cover-audio-player{z-index:4;bottom:10px;left:3%;width:94%;height:44px;border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(12px)}
+.track-info{padding:0 2px}
+.track-meta{padding:0 2px}
+.track-card>div:last-child .outline-button,.track-card>div:last-child .primary-button{padding:10px 13px;font-size:10px}
+.primary-button,.outline-button,.chip{transition:transform .18s ease,filter .18s ease,border-color .18s ease,background .18s ease}
+.primary-button:hover{filter:brightness(1.09);transform:translateY(-2px);box-shadow:0 10px 26px rgba(233,130,59,.24)}
+.outline-button:hover{border-color:var(--orange);background:rgba(233,130,59,.08)}
+.chip:hover{border-color:rgba(233,130,59,.7);color:var(--cream)}
+.hero-record{box-shadow:0 25px 70px #000a,0 0 0 12px #242220,0 0 55px rgba(233,130,59,.12)}
+.artist-banner{border:1px solid rgba(233,130,59,.18);box-shadow:0 18px 45px rgba(0,0,0,.18)}
+@media(max-width:560px){.track-card{padding:8px 8px 12px;border-radius:14px}.track-card:hover{transform:none}.cover-audio-player{height:40px;bottom:7px}.track-card>div:last-child .outline-button,.track-card>div:last-child .primary-button{font-size:9px;padding:9px 10px}}
+@media(prefers-reduced-motion:reduce){.track-card,.primary-button,.outline-button,.chip,.play-button{transition:none}}
