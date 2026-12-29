@@ -533,7 +533,7 @@ function App() {
         <div className="eyebrow">TAKE SONIQ WITH YOU</div>
         <h2 id="install-title">Get the SONIQ app.</h2>
         <p>Install SONIQ on your Android phone for quick access to music, artist uploads and your downloads.</p>
-        <a className="primary-button install-download" href="https://github.com/maktala/SONIQ/releases/download/soniq-android/SONIQ.apk" download>Download Android APK <span>↓</span></a>
+        <a className="primary-button install-download" href="https://github.com/maktala/SONIQ/releases/download/soniq-android/app-debug.apk" download>Download Android APK <span>↓</span></a>
         <small>Android may ask you to allow installs from this source. Only install the SONIQ APK you downloaded from this official link.</small>
         <button className="install-later" type="button" onClick={() => { setInstallPromptOpen(false); window.localStorage.setItem('soniq-install-prompt-dismissed', 'yes'); }}>Maybe later</button>
       </section>
