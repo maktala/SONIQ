@@ -51,3 +51,10 @@
 .install-panel>small{display:block;color:#8e877f;font-size:9px;line-height:1.6}
 .install-later{margin-top:18px;border:0;background:none;color:#d8c9b9;font-size:11px;cursor:pointer}
 @media(max-width:560px){.install-panel{padding:30px 22px 24px}}
+
+
+/* Audio player displayed directly over the album artwork */
+.cover-wrap{isolation:isolate}
+.cover-audio-player{position:absolute;z-index:3;left:4%;right:4%;bottom:10px;width:92%;height:42px;border-radius:24px;background:rgba(20,18,16,.88);box-shadow:0 5px 18px #0008}
+.cover-audio-player::-webkit-media-controls-panel{background:rgba(24,22,20,.92)}
+.cover-audio-player::-webkit-media-controls-current-time-display,.cover-audio-player::-webkit-media-controls-time-remaining-display{color:#fff}
