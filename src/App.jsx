@@ -234,7 +234,7 @@ function App() {
       setAdminApplicationsError('');
       const { data, error } = await supabase
         .from('artist_applications')
-        .select('id, user_id, stage_name, contact_email, bio, status, created_at, profiles(display_name,email)')
+        .select('id, user_id, stage_name, contact_email, bio, status, created_at')
         .order('created_at', { ascending: false });
       if (!cancelled) {
         if (error) setAdminApplicationsError(error.message);
