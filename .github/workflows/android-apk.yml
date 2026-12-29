@@ -3,6 +3,9 @@ name: Build SONIQ Android APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -39,6 +42,15 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+
+      - name: Publish APK download for the website
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: soniq-android
+          name: SONIQ Android Installer
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          overwrite_files: true
+          make_latest: false
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
