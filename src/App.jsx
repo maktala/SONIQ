@@ -212,12 +212,12 @@ function App() {
       setArtistDashboardError('');
       const trackIds = artistTracks.map(track => track.id);
       try {
-        const followersPromise = supabase.from('artist_follows')
-          .select('follower_id', { count: 'exact', head: true }).eq('artist_id', user.id);
+        const followersPromise = supabase.from('artist_public_profiles')
+          .select('follower_count').eq('id', user.id).maybeSingle();
         if (trackIds.length === 0) {
-          const { count, error } = await followersPromise;
+          const { data: followerProfile, error } = await followersPromise;
           if (error) throw error;
-          if (!cancelled) setArtistDashboard({ followers: count || 0, totalPlays: 0, weeklyPlays: 0, topSongs: [] });
+          if (!cancelled) setArtistDashboard({ followers: followerProfile?.follower_count || 0, totalPlays: 0, weeklyPlays: 0, topSongs: [] });
         } else {
           const since = new Date();
           since.setDate(since.getDate() - 7);
@@ -240,7 +240,7 @@ function App() {
             id: track.id, title: track.title, plays: counts.get(track.id) || 0
           })).sort((a, b) => b.plays - a.plays).slice(0, 5);
           if (!cancelled) setArtistDashboard({
-            followers: followersResult.count || 0,
+            followers: followersResult.data?.follower_count || 0,
             totalPlays: totalResult.count || 0,
             weeklyPlays: weekly,
             topSongs
