@@ -122,6 +122,9 @@ function App() {
   const [adminApplicationsLoading, setAdminApplicationsLoading] = useState(false);
   const [adminApplicationsError, setAdminApplicationsError] = useState('');
   const [applicationReviewBusyId, setApplicationReviewBusyId] = useState('');
+  const [weeklyPlays, setWeeklyPlays] = useState([]);
+  const [notificationEnabled, setNotificationEnabled] = useState(() => window.localStorage.getItem('soniq-notifications') === 'yes');
+  const [referralCount, setReferralCount] = useState(0);
 
 
   useEffect(() => {
@@ -359,6 +362,8 @@ function App() {
       if (error) throw error;
       if (!data?.signedUrl) throw new Error(data?.error || 'Could not create a secure audio link.');
       if (action === 'play') {
+        if (user) { const { error: playError } = await supabase.from('track_plays').insert({ track_id: track.id, user_id: user.id }); if (!playError) setWeeklyPlays(current => [{ track_id: track.id, user_id: user.id, played_at: new Date().toISOString() }, ...current]); }
+        else { const { error: playError } = await supabase.from('track_plays').insert({ track_id: track.id }); if (!playError) setWeeklyPlays(current => [{ track_id: track.id, user_id: null, played_at: new Date().toISOString() }, ...current]); }
         setListenerAudio(current => ({ ...current, [track.id]: data.signedUrl }));
         setActivePlayerTrack(track);
         setPlayerMinimized(false);
@@ -443,14 +448,14 @@ function App() {
       setPublishedTracksError('');
       const { data, error } = await supabase
         .from('tracks')
-        .select('id, title, genre, description, price_ugx, created_at, cover_path, duration_seconds')
+        .select('id, title, genre, description, price_ugx, created_at, cover_path, duration_seconds, artist_id, profiles(display_name)')
         .eq('status', 'published')
         .order('created_at', { ascending: false });
       if (cancelled) return;
       if (error) setPublishedTracksError(error.message);
       else setPublishedTracks((data || []).map(track => ({
         ...track,
-        artist: 'Independent artist',
+        artist: track.profiles?.display_name || 'Independent artist',
         color: 'blue',
         mood: 'Published',
         duration: track.duration_seconds ? `${Math.floor(track.duration_seconds / 60)}:${String(track.duration_seconds % 60).padStart(2, '0')}` : '',
@@ -461,6 +466,89 @@ function App() {
     loadPublishedTracks();
     return () => { cancelled = true; };
   }, [trackListVersion]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadGrowthData() {
+      if (!supabase) return;
+      const since = new Date(); since.setDate(since.getDate() - 7);
+      const { data, error } = await supabase.from('track_plays')
+        .select('track_id, user_id, played_at')
+        .gte('played_at', since.toISOString())
+        .order('played_at', { ascending: false })
+        .limit(5000);
+      if (!cancelled && !error) setWeeklyPlays(data || []);
+      if (user) {
+        const { count } = await supabase.from('referral_events').select('id', { count: 'exact', head: true }).eq('referrer_id', user.id);
+        if (!cancelled) setReferralCount(count || 0);
+        const referralId = new URLSearchParams(window.location.search).get('ref');
+        if (referralId && referralId !== user.id && window.localStorage.getItem('soniq-referral-recorded') !== referralId) {
+          const { error: referralError } = await supabase.from('referral_events').insert({ referrer_id: referralId, referred_user_id: user.id });
+          if (!cancelled && !referralError) {
+            window.localStorage.setItem('soniq-referral-recorded', referralId);
+            const { count: updatedCount } = await supabase.from('referral_events').select('id', { count: 'exact', head: true }).eq('referrer_id', user.id);
+            if (!cancelled) setReferralCount(updatedCount || 0);
+          }
+        }
+      }
+    }
+    loadGrowthData();
+    return () => { cancelled = true; };
+  }, [user, trackListVersion]);
+
+  const weeklyTrackCounts = useMemo(() => {
+    const counts = new Map();
+    weeklyPlays.forEach(play => counts.set(play.track_id, (counts.get(play.track_id) || 0) + 1));
+    return publishedTracks.map(track => ({ ...track, weeklyPlays: counts.get(track.id) || 0 }))
+      .sort((a, b) => b.weeklyPlays - a.weeklyPlays);
+  }, [publishedTracks, weeklyPlays]);
+  const weeklyArtistCounts = useMemo(() => {
+    const counts = new Map();
+    weeklyTrackCounts.forEach(track => counts.set(track.artist, (counts.get(track.artist) || 0) + track.weeklyPlays));
+    return [...counts.entries()].map(([artist, plays]) => ({ artist, plays })).sort((a, b) => b.plays - a.plays).slice(0, 5);
+  }, [weeklyTrackCounts]);
+
+  async function shareTrack(track) {
+    const url = `${window.location.origin}/?song=${encodeURIComponent(track.id)}`;
+    const shareData = { title: `${track.title} - SONIQ`, text: `Listen to ${track.title} by ${track.artist} on SONIQ.`, url };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else { await navigator.clipboard.writeText(url); showDemo('Song link copied. Share it with your friends!'); }
+    } catch (error) {
+      if (error.name !== 'AbortError') showDemo('Could not share this song. Please try again.');
+    }
+  }
+
+  async function shareReferral() {
+    if (!user) { openAuth('login'); return; }
+    const url = `${window.location.origin}/?ref=${encodeURIComponent(user.id)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Join me on SONIQ', text: 'Discover and share independent music on SONIQ.', url });
+      else { await navigator.clipboard.writeText(url); showDemo('Your invite link has been copied.'); }
+    } catch (error) {
+      if (error.name !== 'AbortError') showDemo('Could not share your invite link.');
+    }
+  }
+
+  async function enableMusicNotifications() {
+    if (!('Notification' in window)) { showDemo('This browser does not support notifications.'); return; }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') { showDemo('Notifications were not enabled. Check your browser permissions.'); return; }
+    window.localStorage.setItem('soniq-notifications', 'yes');
+    setNotificationEnabled(true);
+    new Notification('SONIQ notifications enabled', { body: 'We will let you know about new music while SONIQ is open.' });
+  }
+
+  useEffect(() => {
+    if (!notificationEnabled || !('Notification' in window) || Notification.permission !== 'granted' || !supabase) return;
+    let lastCheck = new Date().toISOString();
+    const timer = window.setInterval(async () => {
+      const { data } = await supabase.from('tracks').select('id, title, created_at').eq('status', 'published').gt('created_at', lastCheck).order('created_at', { ascending: true });
+      lastCheck = new Date().toISOString();
+      (data || []).forEach(track => new Notification('New music on SONIQ', { body: track.title }));
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [notificationEnabled]);
 
   const filtered = useMemo(() => publishedTracks.filter(t => {
     const matchesGenre = genre === 'All music' || t.genre === genre;
@@ -540,7 +628,15 @@ function App() {
         <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="pulse" /> THE SOUND OF WHAT'S NEXT</div><h1>Find your next<br/><em>favourite sound.</em></h1><p>Discover independent music, meet the artists behind it, and take the songs you love with you.</p><div className="hero-actions"><button className="primary-button" onClick={() => nav('Discover')}>Explore music <span>↗</span></button><button className="text-button" onClick={() => nav('Artists')}>I'm an artist <span>→</span></button></div><div className="hero-foot"><span>✳ Independent voices</span><span>✳ Fresh discoveries</span><span>✳ Made for Africa</span></div></div><div className="hero-art-wrap"><div className="hero-glow" /><div className="hero-record"><div className="record-center">S<span>ONIQ</span></div></div><div className="floating-card card-top"><span className="mini-dot" /> FRESH RELEASES <b>+</b></div><div className="floating-card card-bottom"><span className="equalizer">▂ ▅ ▃ ▇ ▄</span><span><b>New sounds.</b><small>Every week.</small></span></div></div></section>
         <section className="content-section" id="discover"><div className="section-heading"><div><div className="eyebrow">YOUR DAILY SOUNDTRACK</div><h2>{active === 'Discover' ? 'Explore the music' : 'Fresh on SONIQ'}</h2></div><button className="subtle-link" onClick={() => nav('Discover')}>View all <span>→</span></button></div>
           <div className="toolbar"><div className="genre-list">{availableGenres.map(g => <button key={g} onClick={() => setGenre(g)} className={genre === g ? 'chip selected' : 'chip'}>{g}</button>)}</div><label className="searchbox"><span>⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search songs or artists"/></label></div>
-          <div className="track-grid">{publishedTracksLoading ? <div className="empty-state">Loading published music…</div> : publishedTracksError ? <div className="empty-state">Could not load music: {publishedTracksError}</div> : filtered.map(t => <article className="track-card" key={t.id}><div className="cover-wrap"><Artwork track={t}/><span className="track-tag">{t.mood}</span><button className="play-button" onClick={() => listenerAudio[t.id] ? setActivePlayerTrack(t) : requestListenerAudio(t, 'play')} disabled={audioActionBusy === `play:${t.id}`} aria-label={`Play ${t.title}`}>{audioActionBusy === `play:${t.id}` ? '…' : '▶'}</button></div><div className="track-info"><div><h3>{t.title}</h3><p>{t.artist}</p></div><button className="more-button" onClick={() => showDemo(Number(t.price_ugx || 0) === 0 ? 'Free download' : `Download price: UGX ${Number(t.price_ugx || 0).toLocaleString('en-UG')}`)}>•••</button></div><div className="track-meta"><span>{t.genre || 'Independent'}</span><span>{t.duration}</span></div><div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginTop:'12px'}}>{Number(t.price_ugx || 0) === 0 ? <button type="button" className="outline-button" onClick={() => requestListenerAudio(t, 'download')} disabled={audioActionBusy === `download:${t.id}`}>{audioActionBusy === `download:${t.id}` ? 'Preparing…' : 'Free download ↓'}</button> : <button type="button" className="primary-button" onClick={() => beginPurchase(t)}>Buy · UGX {Number(t.price_ugx).toLocaleString('en-UG')}</button>}{downloadLinks[t.id] && <a className="outline-button" href={downloadLinks[t.id]} target="_blank" rel="noreferrer">Save song ↓</a>}</div></article>)}{!publishedTracksLoading && !publishedTracksError && filtered.length === 0 && <div className="empty-state">No published songs match that search yet. Try another artist or genre.</div>}</div>
+          <section className="growth-panel">
+            <div className="growth-panel-heading"><div><div className="eyebrow">THE COMMUNITY SOUND</div><h2>This week's charts</h2><p>Ranked by real plays over the last seven days.</p></div><button type="button" className="outline-button" onClick={enableMusicNotifications}>{notificationEnabled ? 'Notifications enabled ✓' : 'Get new music alerts'}</button></div>
+            <div className="growth-columns">
+              <div><h3>🔥 Trending songs</h3>{weeklyTrackCounts.slice(0,5).map((track,index) => <div className="growth-rank" key={track.id}><b>{index+1}</b><span>{track.title}<small>{track.artist}</small></span><strong>{track.weeklyPlays} plays</strong></div>)}{weeklyTrackCounts.length===0 && <p className="form-help">Plays will appear here as listeners enjoy music.</p>}</div>
+              <div><h3>🎤 Top artists</h3>{weeklyArtistCounts.map((item,index) => <div className="growth-rank" key={item.artist}><b>{index+1}</b><span>{item.artist}<small>Weekly audience</small></span><strong>{item.plays} plays</strong></div>)}{weeklyArtistCounts.length===0 && <p className="form-help">Artist rankings are coming as plays are recorded.</p>}</div>
+            </div>
+            <div className="growth-invite"><div><h3>Bring your friends to SONIQ</h3><p>Your invite link helps grow the community. Successful sign-ups are counted here.</p><small>{referralCount} invited listener{referralCount===1?'':'s'} joined</small></div><button type="button" className="primary-button" onClick={shareReferral}>Invite friends ↗</button></div>
+          </section>
+          <div className="track-grid">{publishedTracksLoading ? <div className="empty-state">Loading published music…</div> : publishedTracksError ? <div className="empty-state">Could not load music: {publishedTracksError}</div> : filtered.map(t => <article className="track-card" key={t.id}><div className="cover-wrap"><Artwork track={t}/><span className="track-tag">{t.mood}</span><button className="play-button" onClick={() => listenerAudio[t.id] ? setActivePlayerTrack(t) : requestListenerAudio(t, 'play')} disabled={audioActionBusy === `play:${t.id}`} aria-label={`Play ${t.title}`}>{audioActionBusy === `play:${t.id}` ? '…' : '▶'}</button></div><div className="track-info"><div><h3>{t.title}</h3><p>{t.artist}</p></div><button className="more-button" onClick={() => showDemo(Number(t.price_ugx || 0) === 0 ? 'Free download' : `Download price: UGX ${Number(t.price_ugx || 0).toLocaleString('en-UG')}`)}>•••</button></div><div className="track-meta"><span>{t.genre || 'Independent'}</span><span>{t.duration}</span></div><div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginTop:'12px'}}>{Number(t.price_ugx || 0) === 0 ? <button type="button" className="outline-button" onClick={() => requestListenerAudio(t, 'download')} disabled={audioActionBusy === `download:${t.id}`}>{audioActionBusy === `download:${t.id}` ? 'Preparing…' : 'Free download ↓'}</button> : <button type="button" className="primary-button" onClick={() => beginPurchase(t)}>Buy · UGX {Number(t.price_ugx).toLocaleString('en-UG')}</button>}{downloadLinks[t.id] && <a className="outline-button" href={downloadLinks[t.id]} target="_blank" rel="noreferrer">Save song ↓</a>}<button type="button" className="outline-button" onClick={() => shareTrack(t)}>Share ↗</button></div></article>)}{!publishedTracksLoading && !publishedTracksError && filtered.length === 0 && <div className="empty-state">No published songs match that search yet. Try another artist or genre.</div>}</div>
         </section>
         <section className="artist-banner"><div><div className="eyebrow">YOUR MUSIC. YOUR MOMENT.</div><h2>Are you making<br/><em>the next big sound?</em></h2><p>Bring your music to listeners who are ready to discover you.</p><button className="primary-button" onClick={() => nav('Artists')}>Join as an artist <span>↗</span></button></div><div className="banner-stamp">MADE<br/>TO BE<br/><b>HEARD.</b></div></section>
       </> : null}
