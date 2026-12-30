@@ -671,6 +671,16 @@ function App() {
         <h2 style={{margin:'8px 0'}}>0767221161</h2><strong>NAKAYEMBA HADIJJAH</strong>
         <small style={{display:'block',marginTop:'10px'}}>After sending, enter the transaction ID from the MTN confirmation SMS. Do not share your MoMo PIN.</small>
       </div>
+      <div className="artist-form" style={{margin:'0 0 18px',padding:'16px'}}>
+        <p style={{marginTop:0,fontWeight:700}}>Pay using MTN USSD</p>
+        <p style={{margin:'0 0 12px'}}>1. Tap the button below to open the MTN USSD menu.</p>
+        <a href="tel:*165%23" className="primary-button auth-submit" style={{display:'block',textAlign:'center',textDecoration:'none',marginBottom:'14px'}}>Dial *165#</a>
+        <p style={{margin:'0 0 8px'}}>2. Choose <strong>Send Money</strong> and follow the MTN menu prompts.</p>
+        <p style={{margin:'0 0 8px'}}>3. Enter the recipient number <strong>0767221161</strong>, then enter the exact song price shown above.</p>
+        <p style={{margin:'0 0 8px'}}>4. Check the recipient name and amount, then confirm using your MoMo PIN only in the official MTN prompt.</p>
+        <p style={{margin:0}}>5. Return to SONIQ and enter the transaction ID from your MTN confirmation SMS below.</p>
+        <small style={{display:'block',marginTop:'12px'}}>The USSD menu is controlled by MTN, so menu options may vary. SONIQ cannot automatically fill in the amount or recipient.</small>
+      </div>
       <form onSubmit={submitSongPayment}>
         {notice && <p role="status" style={{padding:"12px",borderRadius:"8px",background:"rgba(255,255,255,.08)",marginBottom:"14px"}}>{notice}</p>}
         <label style={{display:'block',marginBottom:'14px'}}>Your MTN number<input required type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={paymentPhone} onChange={e => setPaymentPhone(e.target.value)} placeholder="07XX XXX XXX"/></label>
