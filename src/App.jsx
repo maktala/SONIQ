@@ -508,7 +508,7 @@ function App() {
   const weeklyArtistCounts = useMemo(() => {
     const counts = new Map();
     weeklyTrackCounts.forEach(track => counts.set(track.artist, (counts.get(track.artist) || 0) + track.weeklyPlays));
-    return [...counts.entries()].map(([artist, plays]) => ({ artist, plays })).sort((a, b) => b.plays - a.plays).slice(0, 5);
+    return [...counts.entries()].map(([artist, plays]) => ({ artist, plays })).sort((a, b) => b.plays - a.plays).slice(0, 10);
   }, [weeklyTrackCounts]);
 
   async function shareTrack(track) {
@@ -632,7 +632,7 @@ function App() {
         <section className="content-section" id="discover"><div className="section-heading"><div><div className="eyebrow">YOUR DAILY SOUNDTRACK</div><h2>{active === 'Discover' ? 'Explore the music' : 'Fresh on SONIQ'}</h2></div><button className="subtle-link" onClick={() => nav('Discover')}>View all <span>→</span></button></div>
           <div className="toolbar"><div className="genre-list">{availableGenres.map(g => <button key={g} onClick={() => setGenre(g)} className={genre === g ? 'chip selected' : 'chip'}>{g}</button>)}</div><label className="searchbox"><span>⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search songs or artists"/></label></div>
           <section className="growth-panel">
-            <div className="growth-panel-heading"><div><div className="eyebrow">THE COMMUNITY SOUND</div><h2>This week's charts</h2><p>Ranked by real plays over the last seven days.</p></div><button type="button" className="outline-button" onClick={enableMusicNotifications}>{notificationEnabled ? 'Notifications enabled ✓' : 'Get new music alerts'}</button></div>
+            <div className="growth-panel-heading"><div><div className="eyebrow">THE COMMUNITY SOUND</div><h2>This week's charts</h2><p>Ranked by real plays over the last seven days.</p></div><div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}><button type="button" className="outline-button" onClick={() => setTrackListVersion(version => version + 1)}>Refresh charts ↻</button><button type="button" className="outline-button" onClick={enableMusicNotifications}>{notificationEnabled ? 'Notifications enabled ✓' : 'Get new music alerts'}</button></div></div>
             <div className="growth-columns">
               <div><h3>🔥 Trending songs</h3>{weeklyTrackCounts.slice(0,5).map((track,index) => <div className="growth-rank" key={track.id}><b>{index+1}</b><span>{track.title}<small>{track.artist}</small></span><strong>{track.weeklyPlays} plays</strong></div>)}{weeklyTrackCounts.length===0 && <p className="form-help">Plays will appear here as listeners enjoy music.</p>}</div>
               <div><h3>🎤 Top artists</h3>{weeklyArtistCounts.map((item,index) => <div className="growth-rank" key={item.artist}><b>{index+1}</b><span>{item.artist}<small>Weekly audience</small></span><strong>{item.plays} plays</strong></div>)}{weeklyArtistCounts.length===0 && <p className="form-help">Artist rankings are coming as plays are recorded.</p>}</div>
