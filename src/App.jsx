@@ -659,15 +659,40 @@ function App() {
   }
 
   useEffect(() => {
-    if (!notificationEnabled || !('Notification' in window) || Notification.permission !== 'granted' || !supabase) return;
+    if (!notificationEnabled || !user || !('Notification' in window) || Notification.permission !== 'granted' || !supabase) return;
     let lastCheck = new Date().toISOString();
-    const timer = window.setInterval(async () => {
-      const { data } = await supabase.from('tracks').select('id, title, created_at').eq('status', 'published').gt('created_at', lastCheck).order('created_at', { ascending: true });
-      lastCheck = new Date().toISOString();
-      (data || []).forEach(track => new Notification('New music on SONIQ', { body: track.title }));
-    }, 60000);
-    return () => window.clearInterval(timer);
-  }, [notificationEnabled]);
+    let cancelled = false;
+    const checkFollowedArtistReleases = async () => {
+      const checkedAt = new Date().toISOString();
+      const { data: releases, error: releaseError } = await supabase
+        .from('tracks')
+        .select('id, title, artist_id, created_at')
+        .eq('status', 'published')
+        .gt('created_at', lastCheck)
+        .order('created_at', { ascending: true });
+      if (cancelled) return;
+      lastCheck = checkedAt;
+      if (releaseError || !releases?.length) return;
+      const artistIds = [...new Set(releases.map(track => track.artist_id).filter(Boolean))];
+      if (!artistIds.length) return;
+      const { data: follows, error: followsError } = await supabase
+        .from('artist_follows')
+        .select('artist_id')
+        .eq('follower_id', user.id)
+        .in('artist_id', artistIds);
+      if (cancelled || followsError || !follows?.length) return;
+      const followedIds = new Set(follows.map(row => row.artist_id));
+      releases.filter(track => followedIds.has(track.artist_id)).forEach(track => {
+        if (!cancelled) new Notification('New release from an artist you follow', {
+          body: track.title,
+          tag: `soniq-release-${track.id}`
+        });
+      });
+    };
+    checkFollowedArtistReleases();
+    const timer = window.setInterval(checkFollowedArtistReleases, 60000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [notificationEnabled, user]);
 
   const filtered = useMemo(() => publishedTracks.filter(t => {
     const matchesGenre = genre === 'All music' || t.genre === genre;
