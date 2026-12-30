@@ -22,7 +22,7 @@ function Artwork({ track }) {
 }
 
 function App() {
-  const [active, setActive] = useState('Home');
+  const [active, setActive] = useState(() => new URLSearchParams(window.location.search).has('artist') ? 'Artists' : 'Home');
   const [installPromptOpen, setInstallPromptOpen] = useState(false);
   const [genre, setGenre] = useState('All music');
   const [search, setSearch] = useState('');
@@ -638,6 +638,16 @@ function App() {
     }
   }
 
+  async function shareArtist(artist) {
+    const url = `${window.location.origin}/?artist=${encodeURIComponent(artist.id)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: `${artist.display_name} on SONIQ`, text: `Discover ${artist.display_name} on SONIQ. Follow their music and new releases.`, url });
+      else { await navigator.clipboard.writeText(url); showDemo(` ${artist.display_name}'s profile link has been copied.`.trim()); }
+    } catch (error) {
+      if (error.name !== 'AbortError') showDemo('Could not share this artist profile. Please try again.');
+    }
+  }
+
   async function shareReferral() {
     if (!user) { openAuth('login'); return; }
     const url = `${window.location.origin}/?ref=${encodeURIComponent(user.id)}`;
@@ -795,7 +805,7 @@ function App() {
         <section className="artist-directory" style={{margin:'28px 0 36px'}}>
           <div className="section-heading"><div><div className="eyebrow">MEET THE CREATORS</div><h2>Discover artists</h2><p className="form-help">Find independent artists, explore popular profiles and follow the sounds you love.</p></div></div>
           <label style={{display:"block",margin:"16px 0"}}><span className="form-help" style={{display:"block",marginBottom:"7px"}}>Search artists</span><input type="search" value={artistSearch} onChange={e => setArtistSearch(e.target.value)} placeholder="Search by artist name" aria-label="Search artists" style={{width:"100%"}} /></label>
-          {artistSearch.trim() === "" && recommendedArtists.length > 0 && <div style={{margin:"0 0 22px"}}><div className="eyebrow">PICKED FROM THE SONIQ COMMUNITY</div><h3 style={{margin:"6px 0 12px"}}>Recommended artists</h3><div className="artist-directory-grid" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:"14px"}}>{recommendedArtists.map(artist => <article key={`recommended-${artist.id}`} className="artist-access" style={{margin:0}}><div className="brand-symbol" style={{marginBottom:"14px"}}>{(artist.display_name || "A").trim().charAt(0).toUpperCase()}</div><h3 style={{margin:"0 0 6px"}}>{artist.display_name}</h3><p style={{margin:"0 0 14px"}}>{artist.follower_count || 0} {(artist.follower_count || 0) === 1 ? "follower" : "followers"}</p><button type="button" className="primary-button" disabled={followBusyId === artist.id} onClick={() => toggleArtistFollow(artist)}>{followBusyId === artist.id ? "Please wait…" : "Follow artist +"}</button></article>)}</div></div>}
+          {artistSearch.trim() === "" && recommendedArtists.length > 0 && <div style={{margin:"0 0 22px"}}><div className="eyebrow">PICKED FROM THE SONIQ COMMUNITY</div><h3 style={{margin:"6px 0 12px"}}>Recommended artists</h3><div className="artist-directory-grid" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:"14px"}}>{recommendedArtists.map(artist => <article key={`recommended-${artist.id}`} className="artist-access" style={{margin:0}}><div className="brand-symbol" style={{marginBottom:"14px"}}>{(artist.display_name || "A").trim().charAt(0).toUpperCase()}</div><h3 style={{margin:"0 0 6px"}}>{artist.display_name}</h3><p style={{margin:"0 0 14px"}}>{artist.follower_count || 0} {(artist.follower_count || 0) === 1 ? "follower" : "followers"}</p><div style={{display:"flex",gap:"8px",flexWrap:"wrap"}}><button type="button" className="primary-button" disabled={followBusyId === artist.id} onClick={() => toggleArtistFollow(artist)}>{followBusyId === artist.id ? "Please wait…" : "Follow artist +"}</button><button type="button" className="outline-button" onClick={() => shareArtist(artist)}>Share ↗</button></div></article>)}</div></div>}
           <h3 style={{margin:"0 0 12px"}}>{artistSearch.trim() ? "Search results" : "All artists"}</h3>
           {artistDirectoryLoading ? <p className="form-help">Loading artist profiles…</p>
             : publicArtists.length === 0 ? <p className="form-help">Artist profiles will appear here when artists are approved.</p>
@@ -808,6 +818,7 @@ function App() {
                 <button type="button" className={followedArtistIds.includes(artist.id) ? 'outline-button' : 'primary-button'} disabled={followBusyId === artist.id || user?.id === artist.id} onClick={() => toggleArtistFollow(artist)}>
                   {followBusyId === artist.id ? 'Please wait…' : user?.id === artist.id ? 'Your profile' : followedArtistIds.includes(artist.id) ? 'Following ✓' : 'Follow artist +'}
                 </button>
+                <button type="button" className="outline-button" style={{marginTop:'8px'}} onClick={() => shareArtist(artist)}>Share profile ↗</button>
                 {user?.id === artist.id && artistRole === 'artist' && <section className="artist-dashboard" style={{marginTop:'18px',paddingTop:'16px',borderTop:'1px solid rgba(255,255,255,.12)',textAlign:'left'}}>
                   <div className="eyebrow">YOUR PROFILE PREVIEW</div>
                   <h3 style={{margin:'6px 0 4px'}}>Artist insights</h3>
