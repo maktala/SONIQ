@@ -717,6 +717,12 @@ function App() {
       .sort((a, b) => (b.follower_count || 0) - (a.follower_count || 0));
   }, [publicArtists, artistSearch]);
   const recommendedArtists = useMemo(() => discoverableArtists.filter(artist => artist.id !== user?.id && !followedArtistIds.includes(artist.id)).slice(0, 5), [discoverableArtists, followedArtistIds, user]);
+  const weeklyArtistSpotlight = useMemo(() => {
+    const leader = weeklyArtistCounts.find(item => item.plays > 0);
+    if (!leader) return null;
+    const artist = publicArtists.find(item => (item.display_name || '').trim().toLowerCase() === leader.artist.trim().toLowerCase());
+    return artist ? { ...artist, weeklyPlays: leader.plays } : null;
+  }, [weeklyArtistCounts, publicArtists]);
 
   function showDemo(message) { setNotice(message); window.setTimeout(() => setNotice(''), 4200); }
   function nav(name) { setActive(name); setMenuOpen(false); setNotice(''); }
@@ -802,6 +808,17 @@ function App() {
         <section className="artist-banner"><div><div className="eyebrow">YOUR MUSIC. YOUR MOMENT.</div><h2>Are you making<br/><em>the next big sound?</em></h2><p>Bring your music to listeners who are ready to discover you.</p><button className="primary-button" onClick={() => nav('Artists')}>Join as an artist <span>↗</span></button></div><div className="banner-stamp">MADE<br/>TO BE<br/><b>HEARD.</b></div></section>
       </> : null}
       {active === 'Artists' && <section className="page-section"><div className="eyebrow">FOR THE CREATORS</div><h1 className="page-title">Your sound<br/><em>deserves a stage.</em></h1><p className="page-intro">SONIQ is building a home for independent Ugandan artists. Applications are reviewed before artist upload access is granted.</p>
+        {weeklyArtistSpotlight && <section className="artist-access" style={{margin:'26px 0 8px',padding:'22px',border:'1px solid rgba(251,191,36,.35)',background:'linear-gradient(135deg,rgba(251,191,36,.10),rgba(255,255,255,.025))'}}>
+          <div className="eyebrow">✦ SONIQ ARTIST SPOTLIGHT · THIS WEEK</div>
+          <div style={{display:'flex',alignItems:'center',gap:'14px',flexWrap:'wrap',marginTop:'12px'}}>
+            <div className="brand-symbol" style={{margin:0,width:'54px',height:'54px',fontSize:'22px'}}>{(weeklyArtistSpotlight.display_name || 'A').trim().charAt(0).toUpperCase()}</div>
+            <div style={{flex:1,minWidth:'150px'}}><h2 style={{margin:'0 0 4px'}}>{weeklyArtistSpotlight.display_name}</h2><p style={{margin:0}}>{weeklyArtistSpotlight.weeklyPlays.toLocaleString('en-UG')} plays this week</p></div>
+            <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
+              <button type="button" className={followedArtistIds.includes(weeklyArtistSpotlight.id) ? 'outline-button' : 'primary-button'} disabled={followBusyId === weeklyArtistSpotlight.id || user?.id === weeklyArtistSpotlight.id} onClick={() => toggleArtistFollow(weeklyArtistSpotlight)}>{user?.id === weeklyArtistSpotlight.id ? 'Your profile' : followedArtistIds.includes(weeklyArtistSpotlight.id) ? 'Following ✓' : 'Follow artist +'}</button>
+              <button type="button" className="outline-button" onClick={() => shareArtist(weeklyArtistSpotlight)}>Share ↗</button>
+            </div>
+          </div>
+        </section>}
         <section className="artist-directory" style={{margin:'28px 0 36px'}}>
           <div className="section-heading"><div><div className="eyebrow">MEET THE CREATORS</div><h2>Discover artists</h2><p className="form-help">Find independent artists, explore popular profiles and follow the sounds you love.</p></div></div>
           <label style={{display:"block",margin:"16px 0"}}><span className="form-help" style={{display:"block",marginBottom:"7px"}}>Search artists</span><input type="search" value={artistSearch} onChange={e => setArtistSearch(e.target.value)} placeholder="Search by artist name" aria-label="Search artists" style={{width:"100%"}} /></label>
