@@ -362,8 +362,10 @@ function App() {
       if (error) throw error;
       if (!data?.signedUrl) throw new Error(data?.error || 'Could not create a secure audio link.');
       if (action === 'play') {
-        if (user) { const { error: playError } = await supabase.from('track_plays').insert({ track_id: track.id, user_id: user.id }); if (!playError) setWeeklyPlays(current => [{ track_id: track.id, user_id: user.id, played_at: new Date().toISOString() }, ...current]); }
-        else { const { error: playError } = await supabase.from('track_plays').insert({ track_id: track.id }); if (!playError) setWeeklyPlays(current => [{ track_id: track.id, user_id: null, played_at: new Date().toISOString() }, ...current]); }
+        const playRow = { track_id: track.id, user_id: user?.id || null };
+        const { error: playError } = await supabase.from('track_plays').insert(playRow);
+        if (playError) showDemo('Play tracking error: ' + playError.message);
+        else setWeeklyPlays(current => [{ ...playRow, played_at: new Date().toISOString() }, ...current]);
         setListenerAudio(current => ({ ...current, [track.id]: data.signedUrl }));
         setActivePlayerTrack(track);
         setPlayerMinimized(false);
@@ -477,6 +479,7 @@ function App() {
         .gte('played_at', since.toISOString())
         .order('played_at', { ascending: false })
         .limit(5000);
+      if (!cancelled && error) showDemo('Could not load weekly plays: ' + error.message);
       if (!cancelled && !error) setWeeklyPlays(data || []);
       if (user) {
         const { count } = await supabase.from('referral_events').select('id', { count: 'exact', head: true }).eq('referrer_id', user.id);
