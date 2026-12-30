@@ -771,31 +771,31 @@ function App() {
                 <button type="button" className={followedArtistIds.includes(artist.id) ? 'outline-button' : 'primary-button'} disabled={followBusyId === artist.id || user?.id === artist.id} onClick={() => toggleArtistFollow(artist)}>
                   {followBusyId === artist.id ? 'Please wait…' : user?.id === artist.id ? 'Your profile' : followedArtistIds.includes(artist.id) ? 'Following ✓' : 'Follow artist +'}
                 </button>
+                {user?.id === artist.id && artistRole === 'artist' && <section className="artist-dashboard" style={{marginTop:'18px',paddingTop:'16px',borderTop:'1px solid rgba(255,255,255,.12)',textAlign:'left'}}>
+                  <div className="eyebrow">YOUR PROFILE PREVIEW</div>
+                  <h3 style={{margin:'6px 0 4px'}}>Artist insights</h3>
+                  <p className="form-help">Your audience and song performance at a glance.</p>
+                  {artistDashboardLoading ? <p className="form-help">Loading your statistics…</p>
+                    : artistDashboardError ? <p role="alert" className="form-help">Could not load statistics: {artistDashboardError}</p>
+                    : <>
+                      <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px',margin:'12px 0'}}>
+                        <div><strong style={{fontSize:'20px'}}>{artistDashboard.followers.toLocaleString('en-UG')}</strong><small style={{display:'block'}}>Followers</small></div>
+                        <div><strong style={{fontSize:'20px'}}>{artistDashboard.totalPlays.toLocaleString('en-UG')}</strong><small style={{display:'block'}}>Total plays</small></div>
+                        <div><strong style={{fontSize:'20px'}}>{artistDashboard.weeklyPlays.toLocaleString('en-UG')}</strong><small style={{display:'block'}}>This week</small></div>
+                      </div>
+                      <h4 style={{margin:'12px 0 6px'}}>Top songs</h4>
+                      {artistDashboard.topSongs.length === 0 || artistDashboard.topSongs.every(song => song.plays === 0)
+                        ? <p className="form-help">Your song rankings will appear as listeners play your music.</p>
+                        : <div className="submission-items">{artistDashboard.topSongs.slice(0,3).map((song,index) => <div key={song.id} className="growth-rank"><b>{index+1}</b><span>{song.title}</span><strong>{song.plays} plays</strong></div>)}</div>}
+                    </>}
+                  <button type="button" className="outline-button" style={{marginTop:'12px'}} onClick={() => setTrackListVersion(version => version + 1)}>Refresh insights ↻</button>
+                </section>}
               </article>)}
             </div>}
         </section>
         {!user ? <div className="artist-access"><p>Sign in or create an account to apply and manage your music.</p><div style={{display:'flex',gap:'10px',flexWrap:'wrap'}}><button className="outline-button" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup','artist')}>Sign up as an artist <span>↗</span></button></div></div>
         : artistStatusLoading ? <p className="page-intro">Checking your artist application…</p>
         : artistRole === 'artist' ? <form id="soniq-upload-form" className="artist-form upload-form" onSubmit={submitTrack}>
-          <section className="artist-dashboard" style={{marginBottom:'28px',paddingBottom:'24px',borderBottom:'1px solid rgba(255,255,255,.12)'}}>
-            <div className="eyebrow">YOUR ARTIST INSIGHTS</div>
-            <h2 className="form-heading">Your growth dashboard</h2>
-            <p className="form-help">Track your audience and see which songs are getting attention.</p>
-            {artistDashboardLoading ? <p className="form-help">Loading your statistics…</p>
-              : artistDashboardError ? <p role="alert" className="form-help">Could not load statistics: {artistDashboardError}</p>
-              : <>
-                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:'12px',margin:'18px 0'}}>
-                  <div className="artist-access" style={{margin:0}}><strong style={{fontSize:'28px'}}>{artistDashboard.followers.toLocaleString('en-UG')}</strong><p>Followers</p></div>
-                  <div className="artist-access" style={{margin:0}}><strong style={{fontSize:'28px'}}>{artistDashboard.totalPlays.toLocaleString('en-UG')}</strong><p>Total song plays</p></div>
-                  <div className="artist-access" style={{margin:0}}><strong style={{fontSize:'28px'}}>{artistDashboard.weeklyPlays.toLocaleString('en-UG')}</strong><p>Plays this week</p></div>
-                </div>
-                <h3 style={{margin:'20px 0 10px'}}>Your most played songs</h3>
-                {artistDashboard.topSongs.length === 0 || artistDashboard.topSongs.every(song => song.plays === 0)
-                  ? <p className="form-help">Your song rankings will appear as listeners play your published music.</p>
-                  : <div className="submission-items">{artistDashboard.topSongs.map((song, index) => <div key={song.id} className="growth-rank"><b>{index + 1}</b><span>{song.title}<small>Your song</small></span><strong>{song.plays} plays</strong></div>)}</div>}
-              </>}
-            <button type="button" className="outline-button" style={{marginTop:'14px'}} onClick={() => setTrackListVersion(version => version + 1)}>Refresh statistics ↻</button>
-          </section>
           <h2 className="form-heading">Artist upload dashboard</h2>
           <p className="form-help">Upload music you own or are authorised to distribute. Every submission is reviewed before publication.</p>
           <label>Song title<input required value={uploadTitle} onChange={e => setUploadTitle(e.target.value)} placeholder="Enter song title"/></label>
