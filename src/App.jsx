@@ -213,7 +213,7 @@ function App() {
       const trackIds = artistTracks.map(track => track.id);
       try {
         const followersPromise = supabase.from('artist_follows')
-          .select('id', { count: 'exact', head: true }).eq('artist_id', user.id);
+          .select('follower_id', { count: 'exact', head: true }).eq('artist_id', user.id);
         if (trackIds.length === 0) {
           const { count, error } = await followersPromise;
           if (error) throw error;
@@ -223,7 +223,7 @@ function App() {
           since.setDate(since.getDate() - 7);
           const [followersResult, totalResult, playsResult] = await Promise.all([
             followersPromise,
-            supabase.from('track_plays').select('id', { count: 'exact', head: true }).in('track_id', trackIds),
+            supabase.from('track_plays').select('track_id', { count: 'exact', head: true }).in('track_id', trackIds),
             supabase.from('track_plays').select('track_id, played_at').in('track_id', trackIds)
               .order('played_at', { ascending: false }).limit(10000)
           ]);
