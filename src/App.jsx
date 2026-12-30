@@ -672,6 +672,7 @@ function App() {
         <small style={{display:'block',marginTop:'10px'}}>After sending, enter the transaction ID from the MTN confirmation SMS. Do not share your MoMo PIN.</small>
       </div>
       <form onSubmit={submitSongPayment}>
+        {notice && <p role="status" style={{padding:"12px",borderRadius:"8px",background:"rgba(255,255,255,.08)",marginBottom:"14px"}}>{notice}</p>}
         <label style={{display:'block',marginBottom:'14px'}}>Your MTN number<input required type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={paymentPhone} onChange={e => setPaymentPhone(e.target.value)} placeholder="07XX XXX XXX"/></label>
         <label style={{display:'block',marginBottom:'16px'}}>MTN transaction ID<input required value={paymentReference} onChange={e => setPaymentReference(e.target.value.toUpperCase())} maxLength={64} placeholder="Enter transaction ID"/></label>
         <button type="submit" className="primary-button auth-submit" disabled={paymentSubmitting}>{paymentSubmitting ? 'Submitting…' : 'Submit payment for verification'}</button>
