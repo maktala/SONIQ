@@ -133,6 +133,11 @@ function App() {
   const [artistDirectoryLoading, setArtistDirectoryLoading] = useState(false);
   const [followBusyId, setFollowBusyId] = useState('');
   const [artistSearch, setArtistSearch] = useState('');
+  const [artistBio, setArtistBio] = useState('');
+  const [artistAvatarFile, setArtistAvatarFile] = useState(null);
+  const [artistBannerFile, setArtistBannerFile] = useState(null);
+  const [artistProfileSaving, setArtistProfileSaving] = useState(false);
+  const [artistProfileLoaded, setArtistProfileLoaded] = useState(false);
 
 
 
@@ -583,7 +588,7 @@ function App() {
       if (!supabase) return;
       setArtistDirectoryLoading(true);
       const [{ data, error }, followsResult] = await Promise.all([
-        supabase.from('artist_public_profiles').select('id, display_name, follower_count').order('follower_count', { ascending: false }),
+        supabase.from('artist_public_profiles').select('id, display_name, follower_count, bio, avatar_url, cover_url').order('follower_count', { ascending: false }),
         user ? supabase.from('artist_follows').select('artist_id').eq('follower_id', user.id) : Promise.resolve({ data: [], error: null })
       ]);
       if (cancelled) return;
@@ -596,6 +601,44 @@ function App() {
     loadArtistDirectory();
     return () => { cancelled = true; };
   }, [user]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadMyArtistBio() {
+      if (!supabase || !user || artistRole !== 'artist') { setArtistProfileLoaded(false); return; }
+      const { data, error } = await supabase.from('artist_profile_details').select('bio').eq('artist_id', user.id).maybeSingle();
+      if (cancelled) return;
+      if (error) showDemo('Could not load your artist bio: ' + error.message);
+      else setArtistBio(data?.bio || '');
+      setArtistProfileLoaded(true);
+    }
+    loadMyArtistBio();
+    return () => { cancelled = true; };
+  }, [user, artistRole]);
+
+  async function saveArtistProfile(event) {
+    event.preventDefault();
+    if (!supabase || !user || artistProfileSaving) return;
+    setArtistProfileSaving(true);
+    try {
+      const updates = { artist_id: user.id, bio: artistBio.trim(), updated_at: new Date().toISOString() };
+      for (const [file, key] of [[artistAvatarFile, 'avatar'], [artistBannerFile, 'banner']]) {
+        if (!file) continue;
+        if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) throw new Error('Choose JPG, PNG or WebP images under 5 MB.');
+        const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+        const path = user.id + '/' + key + '-' + Date.now() + '.' + ext;
+        const { error: uploadError } = await supabase.storage.from('soniq-artist-profiles').upload(path, file, { contentType: file.type, upsert: false });
+        if (uploadError) throw uploadError;
+        updates[key + '_url'] = supabase.storage.from('soniq-artist-profiles').getPublicUrl(path).data.publicUrl;
+      }
+      const { error } = await supabase.from('artist_profile_details').upsert(updates, { onConflict: 'artist_id' });
+      if (error) throw error;
+      setPublicArtists(items => items.map(item => item.id === user.id ? { ...item, bio: updates.bio, avatar_url: updates.avatar_url || item.avatar_url, cover_url: updates.banner_url || item.cover_url } : item));
+      setArtistAvatarFile(null); setArtistBannerFile(null);
+      showDemo('Your artist profile has been saved!');
+    } catch (error) { showDemo(error.message || 'Could not save your artist profile.'); }
+    finally { setArtistProfileSaving(false); }
+  }
 
   async function toggleArtistFollow(artist) {
     if (!user) { openAuth('login'); return; }
@@ -860,7 +903,15 @@ function App() {
         </section>
         {!user ? <div className="artist-access"><p>Sign in or create an account to apply and manage your music.</p><div style={{display:'flex',gap:'10px',flexWrap:'wrap'}}><button className="outline-button" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup','artist')}>Sign up as an artist <span>↗</span></button></div></div>
         : artistStatusLoading ? <p className="page-intro">Checking your artist application…</p>
-        : artistRole === 'artist' ? <form id="soniq-upload-form" className="artist-form upload-form" onSubmit={submitTrack}>
+        : artistRole === 'artist' ? <form className="artist-form" onSubmit={saveArtistProfile} style={{marginBottom:"22px"}}>
+          <h2 className="form-heading">Your public artist profile</h2>
+          <p className="form-help">Add a short biography, profile photo and cover banner so listeners can recognise you.</p>
+          <label>Artist biography<textarea rows="4" maxLength="500" value={artistBio} onChange={e => setArtistBio(e.target.value)} placeholder="Tell listeners about your music, story and sound…" /></label>
+          <label>Profile photo (JPG, PNG or WebP, max 5 MB)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setArtistAvatarFile(e.target.files?.[0] || null)}/><small>{artistAvatarFile ? artistAvatarFile.name : "Choose a square artist photo."}</small></label>
+          <label>Cover banner (JPG, PNG or WebP, max 5 MB)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setArtistBannerFile(e.target.files?.[0] || null)}/><small>{artistBannerFile ? artistBannerFile.name : "Choose a wide banner image."}</small></label>
+          <button className="primary-button" type="submit" disabled={artistProfileSaving || !artistProfileLoaded}>{artistProfileSaving ? "Saving profile…" : "Save artist profile ↗"}</button>
+        </form>
+        <form id="soniq-upload-form" className="artist-form upload-form" onSubmit={submitTrack}>
           <h2 className="form-heading">Artist upload dashboard</h2>
           <p className="form-help">Upload music you own or are authorised to distribute. Every submission is reviewed before publication.</p>
           <label>Song title<input required value={uploadTitle} onChange={e => setUploadTitle(e.target.value)} placeholder="Enter song title"/></label>
