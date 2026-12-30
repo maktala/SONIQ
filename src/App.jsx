@@ -125,6 +125,11 @@ function App() {
   const [weeklyPlays, setWeeklyPlays] = useState([]);
   const [notificationEnabled, setNotificationEnabled] = useState(() => window.localStorage.getItem('soniq-notifications') === 'yes');
   const [referralCount, setReferralCount] = useState(0);
+  const [publicArtists, setPublicArtists] = useState([]);
+  const [followedArtistIds, setFollowedArtistIds] = useState([]);
+  const [artistDirectoryLoading, setArtistDirectoryLoading] = useState(false);
+  const [followBusyId, setFollowBusyId] = useState('');
+
 
 
   useEffect(() => {
@@ -511,6 +516,56 @@ function App() {
     return [...counts.entries()].map(([artist, plays]) => ({ artist, plays })).sort((a, b) => b.plays - a.plays).slice(0, 10);
   }, [weeklyTrackCounts]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function loadArtistDirectory() {
+      if (!supabase) return;
+      setArtistDirectoryLoading(true);
+      const [{ data, error }, followsResult] = await Promise.all([
+        supabase.from('artist_public_profiles').select('id, display_name, follower_count').order('follower_count', { ascending: false }),
+        user ? supabase.from('artist_follows').select('artist_id').eq('follower_id', user.id) : Promise.resolve({ data: [], error: null })
+      ]);
+      if (cancelled) return;
+      if (error) showDemo('Could not load artist profiles: ' + error.message);
+      else setPublicArtists(data || []);
+      if (followsResult.error) showDemo('Could not load your followed artists: ' + followsResult.error.message);
+      else setFollowedArtistIds((followsResult.data || []).map(row => row.artist_id));
+      setArtistDirectoryLoading(false);
+    }
+    loadArtistDirectory();
+    return () => { cancelled = true; };
+  }, [user]);
+
+  async function toggleArtistFollow(artist) {
+    if (!user) { openAuth('login'); return; }
+    if (user.id === artist.id) { showDemo("You can't follow your own artist profile."); return; }
+    if (!supabase || followBusyId) return;
+    const isFollowing = followedArtistIds.includes(artist.id);
+    setFollowBusyId(artist.id);
+    try {
+      if (isFollowing) {
+        const { error } = await supabase.from('artist_follows').delete().eq('artist_id', artist.id).eq('follower_id', user.id);
+        if (error) throw error;
+        setFollowedArtistIds(ids => ids.filter(id => id !== artist.id));
+        setPublicArtists(items => items.map(item => item.id === artist.id ? { ...item, follower_count: Math.max(0, item.follower_count - 1) } : item));
+        showDemo('You unfollowed ' + artist.display_name + '.');
+      } else {
+        const { error } = await supabase.from('artist_follows').insert({ follower_id: user.id, artist_id: artist.id });
+        if (error) {
+          if (error.code === '23505') throw new Error('You already follow this artist.');
+          throw error;
+        }
+        setFollowedArtistIds(ids => [...ids, artist.id]);
+        setPublicArtists(items => items.map(item => item.id === artist.id ? { ...item, follower_count: item.follower_count + 1 } : item));
+        showDemo('You are now following ' + artist.display_name + '!');
+      }
+    } catch (err) {
+      showDemo(err.message || 'Could not update your follow. Please try again.');
+    } finally {
+      setFollowBusyId('');
+    }
+  }
+
   async function shareTrack(track) {
     const url = `${window.location.origin}/?song=${encodeURIComponent(track.id)}`;
     const shareData = { title: `${track.title} - SONIQ`, text: `Listen to ${track.title} by ${track.artist} on SONIQ.`, url };
@@ -644,6 +699,21 @@ function App() {
         <section className="artist-banner"><div><div className="eyebrow">YOUR MUSIC. YOUR MOMENT.</div><h2>Are you making<br/><em>the next big sound?</em></h2><p>Bring your music to listeners who are ready to discover you.</p><button className="primary-button" onClick={() => nav('Artists')}>Join as an artist <span>↗</span></button></div><div className="banner-stamp">MADE<br/>TO BE<br/><b>HEARD.</b></div></section>
       </> : null}
       {active === 'Artists' && <section className="page-section"><div className="eyebrow">FOR THE CREATORS</div><h1 className="page-title">Your sound<br/><em>deserves a stage.</em></h1><p className="page-intro">SONIQ is building a home for independent Ugandan artists. Applications are reviewed before artist upload access is granted.</p>
+        <section className="artist-directory" style={{margin:'28px 0 36px'}}>
+          <div className="section-heading"><div><div className="eyebrow">MEET THE CREATORS</div><h2>Discover artists</h2><p className="form-help">Follow artists and keep up with the music they release.</p></div></div>
+          {artistDirectoryLoading ? <p className="form-help">Loading artist profiles…</p>
+            : publicArtists.length === 0 ? <p className="form-help">Artist profiles will appear here when artists are approved.</p>
+            : <div className="artist-directory-grid" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:'14px'}}>
+              {publicArtists.map(artist => <article key={artist.id} className="artist-access" style={{margin:0}}>
+                <div className="brand-symbol" style={{marginBottom:'14px'}}>{(artist.display_name || 'A').trim().charAt(0).toUpperCase()}</div>
+                <h3 style={{margin:'0 0 6px'}}>{artist.display_name}</h3>
+                <p style={{margin:'0 0 14px'}}>{artist.follower_count} {artist.follower_count === 1 ? 'follower' : 'followers'}</p>
+                <button type="button" className={followedArtistIds.includes(artist.id) ? 'outline-button' : 'primary-button'} disabled={followBusyId === artist.id || user?.id === artist.id} onClick={() => toggleArtistFollow(artist)}>
+                  {followBusyId === artist.id ? 'Please wait…' : user?.id === artist.id ? 'Your profile' : followedArtistIds.includes(artist.id) ? 'Following ✓' : 'Follow artist +'}
+                </button>
+              </article>)}
+            </div>}
+        </section>
         {!user ? <div className="artist-access"><p>Sign in or create an account to apply and manage your music.</p><div style={{display:'flex',gap:'10px',flexWrap:'wrap'}}><button className="outline-button" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup','artist')}>Sign up as an artist <span>↗</span></button></div></div>
         : artistStatusLoading ? <p className="page-intro">Checking your artist application…</p>
         : artistRole === 'artist' ? <form id="soniq-upload-form" className="artist-form upload-form" onSubmit={submitTrack}>
