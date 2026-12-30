@@ -903,7 +903,8 @@ function App() {
         </section>
         {!user ? <div className="artist-access"><p>Sign in or create an account to apply and manage your music.</p><div style={{display:'flex',gap:'10px',flexWrap:'wrap'}}><button className="outline-button" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup','artist')}>Sign up as an artist <span>↗</span></button></div></div>
         : artistStatusLoading ? <p className="page-intro">Checking your artist application…</p>
-        : artistRole === 'artist' ? <form className="artist-form" onSubmit={saveArtistProfile} style={{marginBottom:"22px"}}>
+        : artistRole === 'artist' ? <>
+        <form className="artist-form" onSubmit={saveArtistProfile} style={{marginBottom:"22px"}}>
           <h2 className="form-heading">Your public artist profile</h2>
           <p className="form-help">Add a short biography, profile photo and cover banner so listeners can recognise you.</p>
           <label>Artist biography<textarea rows="4" maxLength="500" value={artistBio} onChange={e => setArtistBio(e.target.value)} placeholder="Tell listeners about your music, story and sound…" /></label>
@@ -935,6 +936,7 @@ function App() {
                 </article>)}</div>}
           </section>
         </form>
+        </>
         : applicationStatus === 'pending' ? <div className="artist-access"><h2>Application under review</h2><p>Your artist application has been received. Upload access will appear here after approval.</p></div>
         : applicationStatus === 'rejected' ? <div className="artist-access"><h2>Application not approved</h2><p>Your application was not approved. Please contact SONIQ support if you need more information.</p></div>
         : <form className="artist-form" onSubmit={async e => {
