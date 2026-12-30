@@ -132,6 +132,7 @@ function App() {
   const [followedArtistIds, setFollowedArtistIds] = useState([]);
   const [artistDirectoryLoading, setArtistDirectoryLoading] = useState(false);
   const [followBusyId, setFollowBusyId] = useState('');
+  const [artistSearch, setArtistSearch] = useState('');
 
 
 
@@ -674,6 +675,13 @@ function App() {
     return matchesGenre && (!q || `${t.title} ${t.artist} ${t.genre || ''}`.toLowerCase().includes(q));
   }), [publishedTracks, genre, search]);
   const availableGenres = useMemo(() => ['All music', ...new Set(publishedTracks.map(t => t.genre).filter(Boolean))], [publishedTracks]);
+  const discoverableArtists = useMemo(() => {
+    const query = artistSearch.trim().toLowerCase();
+    return [...publicArtists]
+      .filter(artist => !query || (artist.display_name || '').toLowerCase().includes(query))
+      .sort((a, b) => (b.follower_count || 0) - (a.follower_count || 0));
+  }, [publicArtists, artistSearch]);
+  const recommendedArtists = useMemo(() => discoverableArtists.filter(artist => artist.id !== user?.id && !followedArtistIds.includes(artist.id)).slice(0, 5), [discoverableArtists, followedArtistIds, user]);
 
   function showDemo(message) { setNotice(message); window.setTimeout(() => setNotice(''), 4200); }
   function nav(name) { setActive(name); setMenuOpen(false); setNotice(''); }
@@ -760,11 +768,15 @@ function App() {
       </> : null}
       {active === 'Artists' && <section className="page-section"><div className="eyebrow">FOR THE CREATORS</div><h1 className="page-title">Your sound<br/><em>deserves a stage.</em></h1><p className="page-intro">SONIQ is building a home for independent Ugandan artists. Applications are reviewed before artist upload access is granted.</p>
         <section className="artist-directory" style={{margin:'28px 0 36px'}}>
-          <div className="section-heading"><div><div className="eyebrow">MEET THE CREATORS</div><h2>Discover artists</h2><p className="form-help">Follow artists and keep up with the music they release.</p></div></div>
+          <div className="section-heading"><div><div className="eyebrow">MEET THE CREATORS</div><h2>Discover artists</h2><p className="form-help">Find independent artists, explore popular profiles and follow the sounds you love.</p></div></div>
+          <label style={{display:"block",margin:"16px 0"}}><span className="form-help" style={{display:"block",marginBottom:"7px"}}>Search artists</span><input type="search" value={artistSearch} onChange={e => setArtistSearch(e.target.value)} placeholder="Search by artist name" aria-label="Search artists" style={{width:"100%"}} /></label>
+          {artistSearch.trim() === "" && recommendedArtists.length > 0 && <div style={{margin:"0 0 22px"}}><div className="eyebrow">PICKED FROM THE SONIQ COMMUNITY</div><h3 style={{margin:"6px 0 12px"}}>Recommended artists</h3><div className="artist-directory-grid" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:"14px"}}>{recommendedArtists.map(artist => <article key={`recommended-${artist.id}`} className="artist-access" style={{margin:0}}><div className="brand-symbol" style={{marginBottom:"14px"}}>{(artist.display_name || "A").trim().charAt(0).toUpperCase()}</div><h3 style={{margin:"0 0 6px"}}>{artist.display_name}</h3><p style={{margin:"0 0 14px"}}>{artist.follower_count || 0} {(artist.follower_count || 0) === 1 ? "follower" : "followers"}</p><button type="button" className="primary-button" disabled={followBusyId === artist.id} onClick={() => toggleArtistFollow(artist)}>{followBusyId === artist.id ? "Please wait…" : "Follow artist +"}</button></article>)}</div></div>}
+          <h3 style={{margin:"0 0 12px"}}>{artistSearch.trim() ? "Search results" : "All artists"}</h3>
           {artistDirectoryLoading ? <p className="form-help">Loading artist profiles…</p>
             : publicArtists.length === 0 ? <p className="form-help">Artist profiles will appear here when artists are approved.</p>
+            : discoverableArtists.length === 0 ? <p className="form-help">No artists match that search. Try another name.</p>
             : <div className="artist-directory-grid" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:'14px'}}>
-              {publicArtists.map(artist => <article key={artist.id} className="artist-access" style={{margin:0}}>
+              {discoverableArtists.map(artist => <article key={artist.id} className="artist-access" style={{margin:0}}>
                 <div className="brand-symbol" style={{marginBottom:'14px'}}>{(artist.display_name || 'A').trim().charAt(0).toUpperCase()}</div>
                 <h3 style={{margin:'0 0 6px'}}>{artist.display_name}</h3>
                 <p style={{margin:'0 0 14px'}}>{artist.follower_count} {artist.follower_count === 1 ? 'follower' : 'followers'}</p>
