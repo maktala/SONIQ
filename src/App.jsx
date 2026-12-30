@@ -112,6 +112,12 @@ function App() {
   const [purchaseTrack, setPurchaseTrack] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('MTN Mobile Money');
   const [paymentPhone, setPaymentPhone] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const [adminPayments, setAdminPayments] = useState([]);
+  const [adminPaymentsLoading, setAdminPaymentsLoading] = useState(false);
+  const [adminPaymentsError, setAdminPaymentsError] = useState('');
+  const [paymentReviewBusyId, setPaymentReviewBusyId] = useState('');
   const [adminApplications, setAdminApplications] = useState([]);
   const [adminApplicationsLoading, setAdminApplicationsLoading] = useState(false);
   const [adminApplicationsError, setAdminApplicationsError] = useState('');
@@ -256,6 +262,62 @@ function App() {
     return () => { cancelled = true; };
   }, [user, artistRole, active]);
 
+  async function submitSongPayment(e) {
+    e.preventDefault();
+    if (!supabase || !user || !purchaseTrack) return;
+    const phone = paymentPhone.trim().replace(/\s+/g, '');
+    const reference = paymentReference.trim().toUpperCase();
+    if (!isValidUgandanMobileNumber(phone)) { showDemo('Enter a valid Ugandan MTN number.'); return; }
+    if (reference.length < 6 || reference.length > 64) { showDemo('Enter the transaction ID from your MTN confirmation message.'); return; }
+    setPaymentSubmitting(true);
+    try {
+      const { error } = await supabase.from('purchases').insert({
+        buyer_id: user.id, track_id: purchaseTrack.id,
+        amount_ugx: Number(purchaseTrack.price_ugx || 0),
+        payment_provider: 'MTN Mobile Money', provider_reference: reference,
+        payer_phone: phone, payment_status: 'pending'
+      });
+      if (error) {
+        if (error.code === '23505') throw new Error('That MTN transaction ID has already been submitted.');
+        throw error;
+      }
+      setPurchaseTrack(null); setPaymentPhone(''); setPaymentReference('');
+      showDemo('Payment submitted for verification. Your song will unlock after approval.');
+    } catch (err) { showDemo(err.message || 'Could not submit payment. Please try again.'); }
+    finally { setPaymentSubmitting(false); }
+  }
+
+  async function reviewPayment(purchase, status) {
+    if (!supabase || artistRole !== 'admin') return;
+    setPaymentReviewBusyId(purchase.id);
+    try {
+      const { error } = await supabase.from('purchases').update({ payment_status: status })
+        .eq('id', purchase.id).eq('payment_status', 'pending');
+      if (error) throw error;
+      setAdminPayments(items => items.map(item => item.id === purchase.id ? { ...item, payment_status: status } : item));
+      showDemo(status === 'paid' ? 'Payment approved. The song download is now unlocked.' : 'Payment rejected.');
+    } catch (err) { showDemo(err.message || 'Could not update payment.'); }
+    finally { setPaymentReviewBusyId(''); }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAdminPayments() {
+      if (!supabase || !user || artistRole !== 'admin' || active !== 'Admin') return;
+      setAdminPaymentsLoading(true); setAdminPaymentsError('');
+      const { data, error } = await supabase.from('purchases')
+        .select('id, buyer_id, track_id, amount_ugx, payment_provider, provider_reference, payer_phone, payment_status, created_at, profiles(display_name,email), tracks(title)')
+        .order('created_at', { ascending: false });
+      if (!cancelled) {
+        if (error) setAdminPaymentsError(error.message);
+        else setAdminPayments(data || []);
+        setAdminPaymentsLoading(false);
+      }
+    }
+    loadAdminPayments();
+    return () => { cancelled = true; };
+  }, [user, artistRole, active]);
+
   async function reviewArtistApplication(application, status) {
     if (!supabase || artistRole !== 'admin') return;
     setApplicationReviewBusyId(application.id);
@@ -282,6 +344,7 @@ function App() {
   function beginPurchase(track) {
     if (!user) { openAuth('login'); return; }
     setPaymentMethod('MTN Mobile Money');
+    setPaymentPhone(''); setPaymentReference('');
     setPurchaseTrack(track);
   }
 
@@ -527,6 +590,27 @@ function App() {
         <div className="eyebrow">SONIQ MANAGEMENT</div><h1 className="page-title">Song review<br/><em>dashboard.</em></h1>
         <p className="page-intro">Review artist applications and song submissions.</p>
         <div className="artist-form" style={{marginBottom:'28px'}}>
+          <h2 className="form-heading">MTN Mobile Money payments</h2>
+          <p className="form-help">Compare each transaction ID with your MTN confirmation message before approving.</p>
+          {adminPaymentsLoading ? <p className="form-help">Loading payments…</p>
+            : adminPaymentsError ? <p role="alert" className="form-help">Could not load payments: {adminPaymentsError}</p>
+            : adminPayments.length === 0 ? <p className="form-help">No payment submissions yet.</p>
+            : <div className="submission-items">{adminPayments.map(payment => <article key={payment.id} className="submission-item" style={{padding:'14px 0',borderBottom:'1px solid rgba(255,255,255,.08)'}}>
+                <div style={{display:'flex',justifyContent:'space-between',gap:'12px',flexWrap:'wrap'}}>
+                  <div><h3 style={{margin:'0 0 5px'}}>{payment.tracks?.title || 'Song purchase'}</h3>
+                    <small>{payment.profiles?.display_name || payment.profiles?.email || 'SONIQ listener'} · UGX {Number(payment.amount_ugx).toLocaleString('en-UG')}</small>
+                    <small style={{display:'block',marginTop:'5px'}}>Payer: {payment.payer_phone || 'Not supplied'}</small>
+                    <small style={{display:'block',marginTop:'5px'}}>MTN transaction ID: <strong>{payment.provider_reference}</strong></small>
+                    <small style={{display:'block',marginTop:'5px'}}>{new Date(payment.created_at).toLocaleString()}</small>
+                  </div><strong>{payment.payment_status === 'pending' ? 'Pending verification' : payment.payment_status === 'paid' ? 'Approved' : 'Rejected'}</strong>
+                </div>
+                {payment.payment_status === 'pending' && <div style={{display:'flex',gap:'10px',flexWrap:'wrap',marginTop:'12px'}}>
+                  <button type="button" className="primary-button" disabled={paymentReviewBusyId === payment.id} onClick={() => reviewPayment(payment,'paid')}>{paymentReviewBusyId === payment.id ? 'Saving…' : 'Approve payment'}</button>
+                  <button type="button" className="outline-button" disabled={paymentReviewBusyId === payment.id} onClick={() => reviewPayment(payment,'failed')}>Reject payment</button>
+                </div>}
+              </article>)}</div>}
+        </div>
+        <div className="artist-form" style={{marginBottom:'28px'}}>
           <h2 className="form-heading">Artist applications</h2>
           <p className="form-help">Approve an application to grant the artist permission to upload songs.</p>
           {adminApplicationsLoading ? <p className="form-help">Loading artist applications…</p>
@@ -581,7 +665,19 @@ function App() {
     </div>}
     {activePlayerTrack && listenerAudio[activePlayerTrack.id] && <div className={`soniq-player-backdrop${playerMinimized ? ' minimized' : ''}`} role="presentation" onMouseDown={e => { if (!playerMinimized && e.target === e.currentTarget) setPlayerMinimized(true); }}><section className={`soniq-player${playerMinimized ? ' minimized' : ''}`} role="dialog" aria-modal={!playerMinimized} aria-label={`Now playing ${activePlayerTrack.title}`} onClick={() => { if (playerMinimized) setPlayerMinimized(false); }} onTouchStart={handlePlayerTouchStart} onTouchEnd={handlePlayerTouchEnd} onTouchCancel={() => { playerTouchStart.current = null; }}><button type="button" className="soniq-player-close" onClick={e => { e.stopPropagation(); setPlayerMinimized(value => !value); }} aria-label={playerMinimized ? "Open full player" : "Minimize player"}>{playerMinimized ? '⌃' : '⌄'}</button><div className="eyebrow">NOW PLAYING ON SONIQ</div><div className="soniq-player-art"><Artwork track={activePlayerTrack}/></div><div className="soniq-player-details"><h2>{activePlayerTrack.title}</h2><p>{activePlayerTrack.artist}</p></div><audio key={activePlayerTrack.id} className="soniq-main-audio" controls autoPlay preload="auto" src={listenerAudio[activePlayerTrack.id]} onPlay={handleExclusiveAudioPlay} aria-label={`Playing ${activePlayerTrack.title}`}/><div className="soniq-player-navigation"><button type="button" className="soniq-track-button" onClick={e => { e.stopPropagation(); playAdjacentTrack(-1); }} disabled={audioActionBusy || publishedTracks.length < 2} aria-label="Play previous song">‹ <span>Previous</span></button><button type="button" className="soniq-track-button soniq-next-button" onClick={e => { e.stopPropagation(); playAdjacentTrack(1); }} disabled={audioActionBusy || publishedTracks.length < 2} aria-label="Play next song"><span>Next</span> ›</button></div><div className="soniq-player-footer"><span>{activePlayerTrack.genre || "Independent music"}</span><span>SONIQ • YOUR SOUND</span></div></section></div>}
     {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')}>×</button></div>}
-    {purchaseTrack && <div className="auth-backdrop" role="presentation" onMouseDown={e => {if (e.target === e.currentTarget) setPurchaseTrack(null);}}><section className="auth-panel" role="dialog" aria-modal="true" aria-labelledby="purchase-title"><button className="auth-close" onClick={() => setPurchaseTrack(null)} aria-label="Close">×</button><div className="eyebrow">SECURE MUSIC PURCHASE</div><h2 id="purchase-title">Buy this song</h2><p><strong>{purchaseTrack.title}</strong></p><p>{purchaseTrack.artist} · UGX {Number(purchaseTrack.price_ugx || 0).toLocaleString('en-UG')}</p><p className="form-help">Choose your preferred payment method. Payments are not connected yet, so no money will be requested or charged.</p><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',margin:'18px 0'}}><button type="button" className={paymentMethod === 'MTN Mobile Money' ? 'primary-button' : 'outline-button'} onClick={() => setPaymentMethod('MTN Mobile Money')} aria-pressed={paymentMethod === 'MTN Mobile Money'}>MTN Mobile Money</button><button type="button" className={paymentMethod === 'Airtel Money' ? 'primary-button' : 'outline-button'} onClick={() => setPaymentMethod('Airtel Money')} aria-pressed={paymentMethod === 'Airtel Money'}>Airtel Money</button></div><label style={{display:'block',marginBottom:'16px'}}>Mobile money phone number<input type="tel" inputMode="tel" autoComplete="tel" maxLength={16} aria-invalid={Boolean(paymentPhone.trim()) && !isValidUgandanMobileNumber(paymentPhone)} value={paymentPhone} onChange={e => setPaymentPhone(e.target.value)} placeholder="e.g. 07XX XXX XXX"/>{paymentPhone.trim() && <small role="status" style={{display:'block',marginTop:'6px',color:isValidUgandanMobileNumber(paymentPhone) ? '#4ade80' : '#f87171'}}>{isValidUgandanMobileNumber(paymentPhone) ? 'Valid Ugandan mobile number format.' : 'Enter a valid number: 07XXXXXXXX or +2567XXXXXXXX.'}</small>}<small style={{display:'block',marginTop:'6px'}}>Preview only. This number is not sent or saved; payment requests are not active yet.</small></label><button type="button" className="primary-button auth-submit" disabled>Payments coming soon</button><small className="auth-footnote">Your download will only unlock after SONIQ receives verified payment confirmation.</small></section></div>}
+    {purchaseTrack && <div className="auth-backdrop" role="presentation" onMouseDown={e => {if (e.target === e.currentTarget) setPurchaseTrack(null);}}><section className="auth-panel" role="dialog" aria-modal="true" aria-labelledby="purchase-title"><button className="auth-close" onClick={() => setPurchaseTrack(null)} aria-label="Close">×</button><div className="eyebrow">MTN MOBILE MONEY</div><h2 id="purchase-title">Buy this song</h2><p><strong>{purchaseTrack.title}</strong></p><p>{purchaseTrack.artist} · UGX {Number(purchaseTrack.price_ugx || 0).toLocaleString('en-UG')}</p>
+      <div className="artist-form" style={{margin:'18px 0',padding:'16px'}}>
+        <p style={{marginTop:0}}>Send the exact amount to this MTN Mobile Money number:</p>
+        <h2 style={{margin:'8px 0'}}>0767221161</h2><strong>NAKAYEMBA HADIJJAH</strong>
+        <small style={{display:'block',marginTop:'10px'}}>After sending, enter the transaction ID from the MTN confirmation SMS. Do not share your MoMo PIN.</small>
+      </div>
+      <form onSubmit={submitSongPayment}>
+        <label style={{display:'block',marginBottom:'14px'}}>Your MTN number<input required type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={paymentPhone} onChange={e => setPaymentPhone(e.target.value)} placeholder="07XX XXX XXX"/></label>
+        <label style={{display:'block',marginBottom:'16px'}}>MTN transaction ID<input required value={paymentReference} onChange={e => setPaymentReference(e.target.value.toUpperCase())} maxLength={64} placeholder="Enter transaction ID"/></label>
+        <button type="submit" className="primary-button auth-submit" disabled={paymentSubmitting}>{paymentSubmitting ? 'Submitting…' : 'Submit payment for verification'}</button>
+      </form>
+      <small className="auth-footnote">Your song download unlocks only after the admin verifies the transaction against the MTN payment notification.</small>
+    </section></div>}
     {authOpen && <div className="auth-backdrop" role="presentation" onMouseDown={e => {if (e.target === e.currentTarget) setAuthOpen(false);}}><section className="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="auth-close" onClick={() => setAuthOpen(false)} aria-label="Close">×</button><div className="eyebrow">WELCOME TO SONIQ</div><h2 id="auth-title">{authMode === 'signup' ? 'Create your account' : authMode === 'login' ? 'Welcome back' : 'Reset your password'}</h2><p>{authMode === 'signup' ? 'Choose how you want to use SONIQ.' : authMode === 'login' ? 'Sign in to continue to your music.' : 'We will email you a secure password reset link.'}</p>{authMode === 'signup' && <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',margin:'18px 0'}}><button type="button" className={accountType === 'listener' ? 'primary-button' : 'outline-button'} onClick={() => setAccountType('listener')} aria-pressed={accountType === 'listener'}><strong>Listener</strong><small style={{display:'block',marginTop:'5px'}}>Discover, play and download music</small></button><button type="button" className={accountType === 'artist' ? 'primary-button' : 'outline-button'} onClick={() => setAccountType('artist')} aria-pressed={accountType === 'artist'}><strong>Artist</strong><small style={{display:'block',marginTop:'5px'}}>Apply to share your music</small></button></div>}{accountType === 'artist' && <p className="form-help" style={{marginTop:'-6px',marginBottom:'18px'}}>Create your account, submit your artist application, and wait for approval before uploading your music.</p>}<form onSubmit={submitAuth}>{authMode === 'signup' && <label>Your name<input required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your name" autoComplete="name"/></label>}<label>Email address<input required type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="you@example.com" autoComplete="email"/></label>{authMode !== 'reset' && <label>Password<input required type={showPassword ? "text" : "password"} minLength="8" value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}/><button type="button" className="auth-show-password" onClick={() => setShowPassword(value => !value)} aria-pressed={showPassword}>{showPassword ? "Hide password" : "Show password"}</button></label>}{authError && <div className="auth-error" role="alert">{authError}</div>}<button className="primary-button auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : authMode === 'signup' ? 'Create account' : authMode === 'login' ? 'Sign in' : 'Send reset link'}</button></form><div className="auth-switch">{authMode === 'signup' ? <>Already have an account? <button onClick={() => openAuth('login')}>Sign in</button></> : authMode === 'login' ? <>New to SONIQ? <button onClick={() => openAuth('signup')}>Create account</button><button className="forgot-link" onClick={() => openAuth('reset')}>Forgot password?</button></> : <>Remembered it? <button onClick={() => openAuth('login')}>Back to sign in</button></>}</div><small className="auth-footnote">By continuing, you agree to use SONIQ responsibly. Email confirmation may be required.</small></section></div>}
   </div>;
 }
