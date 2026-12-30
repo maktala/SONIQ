@@ -93,6 +93,9 @@ function App() {
   const [artistTracks, setArtistTracks] = useState([]);
   const [artistTracksLoading, setArtistTracksLoading] = useState(false);
   const [artistTracksError, setArtistTracksError] = useState('');
+  const [artistDashboard, setArtistDashboard] = useState({ followers: 0, totalPlays: 0, weeklyPlays: 0, topSongs: [] });
+  const [artistDashboardLoading, setArtistDashboardLoading] = useState(false);
+  const [artistDashboardError, setArtistDashboardError] = useState('');
   const [trackListVersion, setTrackListVersion] = useState(0);
   const [publishedTracks, setPublishedTracks] = useState([]);
   const [publishedTracksLoading, setPublishedTracksLoading] = useState(true);
@@ -195,6 +198,63 @@ function App() {
     loadArtistTracks();
     return () => { cancelled = true; };
   }, [user, artistRole, trackListVersion]);
+
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadArtistDashboard() {
+      if (!supabase || !user || artistRole !== 'artist') {
+        setArtistDashboard({ followers: 0, totalPlays: 0, weeklyPlays: 0, topSongs: [] });
+        setArtistDashboardLoading(false);
+        return;
+      }
+      setArtistDashboardLoading(true);
+      setArtistDashboardError('');
+      const trackIds = artistTracks.map(track => track.id);
+      try {
+        const followersPromise = supabase.from('artist_follows')
+          .select('id', { count: 'exact', head: true }).eq('artist_id', user.id);
+        if (trackIds.length === 0) {
+          const { count, error } = await followersPromise;
+          if (error) throw error;
+          if (!cancelled) setArtistDashboard({ followers: count || 0, totalPlays: 0, weeklyPlays: 0, topSongs: [] });
+        } else {
+          const since = new Date();
+          since.setDate(since.getDate() - 7);
+          const [followersResult, totalResult, playsResult] = await Promise.all([
+            followersPromise,
+            supabase.from('track_plays').select('id', { count: 'exact', head: true }).in('track_id', trackIds),
+            supabase.from('track_plays').select('track_id, played_at').in('track_id', trackIds)
+              .order('played_at', { ascending: false }).limit(10000)
+          ]);
+          if (followersResult.error) throw followersResult.error;
+          if (totalResult.error) throw totalResult.error;
+          if (playsResult.error) throw playsResult.error;
+          const counts = new Map();
+          let weekly = 0;
+          (playsResult.data || []).forEach(play => {
+            counts.set(play.track_id, (counts.get(play.track_id) || 0) + 1);
+            if (new Date(play.played_at) >= since) weekly += 1;
+          });
+          const topSongs = artistTracks.map(track => ({
+            id: track.id, title: track.title, plays: counts.get(track.id) || 0
+          })).sort((a, b) => b.plays - a.plays).slice(0, 5);
+          if (!cancelled) setArtistDashboard({
+            followers: followersResult.count || 0,
+            totalPlays: totalResult.count || 0,
+            weeklyPlays: weekly,
+            topSongs
+          });
+        }
+      } catch (err) {
+        if (!cancelled) setArtistDashboardError(err.message || 'Could not load artist statistics.');
+      } finally {
+        if (!cancelled) setArtistDashboardLoading(false);
+      }
+    }
+    loadArtistDashboard();
+    return () => { cancelled = true; };
+  }, [user, artistRole, artistTracks]);
 
   async function submitTrack(e) {
     e.preventDefault();
@@ -717,6 +777,25 @@ function App() {
         {!user ? <div className="artist-access"><p>Sign in or create an account to apply and manage your music.</p><div style={{display:'flex',gap:'10px',flexWrap:'wrap'}}><button className="outline-button" onClick={() => openAuth('login')}>Sign in</button><button className="primary-button" onClick={() => openAuth('signup','artist')}>Sign up as an artist <span>↗</span></button></div></div>
         : artistStatusLoading ? <p className="page-intro">Checking your artist application…</p>
         : artistRole === 'artist' ? <form id="soniq-upload-form" className="artist-form upload-form" onSubmit={submitTrack}>
+          <section className="artist-dashboard" style={{marginBottom:'28px',paddingBottom:'24px',borderBottom:'1px solid rgba(255,255,255,.12)'}}>
+            <div className="eyebrow">YOUR ARTIST INSIGHTS</div>
+            <h2 className="form-heading">Your growth dashboard</h2>
+            <p className="form-help">Track your audience and see which songs are getting attention.</p>
+            {artistDashboardLoading ? <p className="form-help">Loading your statistics…</p>
+              : artistDashboardError ? <p role="alert" className="form-help">Could not load statistics: {artistDashboardError}</p>
+              : <>
+                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:'12px',margin:'18px 0'}}>
+                  <div className="artist-access" style={{margin:0}}><strong style={{fontSize:'28px'}}>{artistDashboard.followers.toLocaleString('en-UG')}</strong><p>Followers</p></div>
+                  <div className="artist-access" style={{margin:0}}><strong style={{fontSize:'28px'}}>{artistDashboard.totalPlays.toLocaleString('en-UG')}</strong><p>Total song plays</p></div>
+                  <div className="artist-access" style={{margin:0}}><strong style={{fontSize:'28px'}}>{artistDashboard.weeklyPlays.toLocaleString('en-UG')}</strong><p>Plays this week</p></div>
+                </div>
+                <h3 style={{margin:'20px 0 10px'}}>Your most played songs</h3>
+                {artistDashboard.topSongs.length === 0 || artistDashboard.topSongs.every(song => song.plays === 0)
+                  ? <p className="form-help">Your song rankings will appear as listeners play your published music.</p>
+                  : <div className="submission-items">{artistDashboard.topSongs.map((song, index) => <div key={song.id} className="growth-rank"><b>{index + 1}</b><span>{song.title}<small>Your song</small></span><strong>{song.plays} plays</strong></div>)}</div>}
+              </>}
+            <button type="button" className="outline-button" style={{marginTop:'14px'}} onClick={() => setTrackListVersion(version => version + 1)}>Refresh statistics ↻</button>
+          </section>
           <h2 className="form-heading">Artist upload dashboard</h2>
           <p className="form-help">Upload music you own or are authorised to distribute. Every submission is reviewed before publication.</p>
           <label>Song title<input required value={uploadTitle} onChange={e => setUploadTitle(e.target.value)} placeholder="Enter song title"/></label>
