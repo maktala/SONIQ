@@ -10,9 +10,8 @@ create index if not exists artist_follows_artist_idx on public.artist_follows(ar
 
 alter table public.artist_follows enable row level security;
 drop policy if exists "Users can view their own follows" on public.artist_follows;
-drop policy if exists "Artists can view their followers" on public.artist_follows;
 create policy "Users can view their own follows" on public.artist_follows
-  for select to authenticated using (follower_id = auth.uid() or artist_id = auth.uid());
+  for select to authenticated using (follower_id = auth.uid());
 drop policy if exists "Users can follow artists" on public.artist_follows;
 create policy "Users can follow artists" on public.artist_follows
   for insert to authenticated with check (
