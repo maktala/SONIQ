@@ -26,3 +26,8 @@ drop policy if exists "Users can record their own referral" on public.referral_e
 create policy "Users can record their own referral" on public.referral_events for insert to authenticated with check (referred_user_id = auth.uid() and referrer_id <> auth.uid());
 drop policy if exists "Users can view their referral count" on public.referral_events;
 create policy "Users can view their referral count" on public.referral_events for select to authenticated using (referrer_id = auth.uid());
+
+-- Ensure Supabase client roles have table privileges in addition to RLS policies.
+grant usage on schema public to anon, authenticated;
+grant insert, select on table public.track_plays to anon, authenticated;
+grant insert, select on table public.referral_events to authenticated;
